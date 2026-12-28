@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="ru"><head><script>window.onerror=(m,u,l)=>document.getElementById("txt").textContent="Ошибка стр."+l+": "+m;window.onunhandledrejection=e=>document.getElementById("txt").textContent="Promise: "+e.reason;</script><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VR-тренажёр: токарный станок 16К20</title>
+<style>
+body{margin:0;overflow:hidden;background:#20262a;font:14px/1.35 system-ui,sans-serif;touch-action:none}
+#hud{position:fixed;top:12px;left:12px;right:12px;max-width:440px;z-index:15;background:rgba(15,23,42,.82);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.35);border-left:4px solid #38bdf8;border-radius:12px;padding:10px 14px;color:#f8fafc;font:500 13px/1.4 'Segoe UI',Roboto,system-ui,sans-serif;box-shadow:0 10px 25px rgba(0,0,0,.4)}
+#hud.bad{border-color:#f87171;border-left-color:#ef4444;background:rgba(69,10,10,.88)}
+#hud b{display:inline-block;font:700 12px/1 'Segoe UI',Roboto,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#38bdf8;margin-bottom:3px}
+#hud.bad b{color:#fca5a5}
+#hud i{display:block;font-style:normal;font-size:12px;color:#94a3b8;margin-top:3px}
+#restart{margin-top:8px;padding:7px 14px;background:#2563eb;color:#fff;border:none;border-radius:8px;font:600 12px 'Segoe UI',sans-serif;cursor:pointer}
+#walk-ui{position:fixed;bottom:68px;left:12px;z-index:20;display:grid;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(2,38px);gap:4px}
+.wbtn{background:rgba(15,23,42,.82);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;font:700 18px sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none}
+.wbtn:active{background:#2563eb}
+#home-btn{position:fixed;bottom:68px;right:12px;z-index:20;background:rgba(15,23,42,.78);backdrop-filter:blur(6px);color:#f8fafc;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:8px 12px;font:600 12px sans-serif;min-width:128px;text-align:center}
+#goggles-hud{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s;background:radial-gradient(circle at 50% 50%,rgba(14,165,233,.04) 52%,rgba(10,25,38,.36) 86%,rgba(5,12,20,.78) 100%);box-shadow:inset 0 0 0 8px rgba(15,23,42,.72)}
+#goggles-hud.on{opacity:1}
+#hud{background:linear-gradient(160deg,rgba(30,41,52,.86),rgba(12,18,24,.82));border:1px solid #ffffff26;border-left:1px solid #ffffff26;border-radius:6px;padding:14px 14px 10px;box-shadow:0 12px 32px #0008,inset 0 1px #ffffff1f;font-variant-numeric:tabular-nums}
+#hud::before{content:"";position:absolute;left:14px;right:14px;top:6px;height:4px;background:linear-gradient(90deg,#ffb21a var(--p,0%),#ffffff24 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(100%/12 - 3px),#0000 0 calc(100%/12))}
+#hud b{color:#ffc44d;text-transform:none;font-size:14px;letter-spacing:0}
+#restart,#home-btn,#mode-btn,.wbtn{box-shadow:inset 0 1px #ffffff26,0 4px 12px #0006;border-radius:6px!important}
+#tip{position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:16;padding:6px 12px;border-radius:4px;background:#111b24e6;color:#fff;border-bottom:2px solid #ffb21a;pointer-events:none;white-space:nowrap}
+#tip:empty{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+</head><style>
+#hud{max-height:min(40vh,calc(100vh - 230px));overflow:auto}
+#station-bar{top:auto!important;bottom:60px;margin:0 auto}
+#walk-ui{bottom:108px}#home-btn{bottom:108px}#mode-btn{bottom:152px!important}
+#VRButton,body>a{bottom:8px!important;left:50%!important;transform:translateX(-50%);z-index:21!important}
+#tip{white-space:normal;width:max-content;max-width:85vw;box-sizing:border-box;text-align:center;bottom:auto;top:46%;font-size:12px}
+@media (orientation:landscape) and (max-height:500px){
+#hud{width:40vw;right:auto;max-height:calc(100vh - 130px)}
+#walk-ui{bottom:8px}#home-btn{bottom:8px}#mode-btn{bottom:52px!important}
+#station-bar{bottom:8px;left:144px!important;right:160px!important}
+#VRButton,body>a{top:8px!important;bottom:auto!important;left:auto!important;right:8px;transform:none}}
+</style>
+<body>
+<div id="fx"></div><div id="goggles-hud"></div><div id="tip"></div>
+<div id="hud"><div id="txt">Загрузка… (нужны файлы в ./lib и локальный сервер)</div><button id="restart">Начать заново</button></div>
+<button id="mode-btn" style="position:fixed;right:12px;z-index:20;background:rgba(15,23,42,.82);color:#f8fafc;border:1px solid rgba(255,255,255,.25);padding:8px 12px;font:600 12px sans-serif;min-width:128px;cursor:pointer">Режим: Обучение</button>
+<div id="walk-ui"><div></div><button class="wbtn" data-d="f">▲</button><div></div><button class="wbtn" data-d="l">◀</button><button class="wbtn" data-d="b">▼</button><button class="wbtn" data-d="r">▶</button></div>
+<button id="home-btn">К станку 16К20</button>
+<div id="station-bar" style="position:fixed;left:50%;transform:translateX(-50%);z-index:20;display:flex;gap:4px"><button class="wbtn" data-st="0" style="width:auto;padding:0 10px;font-size:12px">16К20</button><button class="wbtn" data-st="1" style="width:auto;padding:0 10px;font-size:12px">2Н135</button><button class="wbtn" data-st="2" style="width:auto;padding:0 10px;font-size:12px">6Р82</button><button class="wbtn" data-st="3" style="width:auto;padding:0 10px;font-size:12px">3К634</button></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from './lib/OrbitControls.js';
+import {VRButton} from './lib/VRButton.js';
+class XRControllerModelFactory{createControllerModel(){const g=new THREE.Group();const m=new THREE.Mesh(new THREE.BoxGeometry(.04,.03,.12),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.4}));g.add(m);const ring=new THREE.Mesh(new THREE.TorusGeometry(.045,.007,8,24),m.material);ring.position.set(0,.01,-.06);g.add(ring);return g;}}
+class RoundedBoxGeometry extends THREE.BoxGeometry{constructor(w,h,d,seg,r=.01){super(w,h,d,3,3,3);
+  const P=this.attributes.position,N=this.attributes.normal,H=[w/2,h/2,d/2];
+  for(let i=0;i<P.count;i++){const v=[P.getX(i),P.getY(i),P.getZ(i)],c=v.map((x,k)=>Math.abs(x)>H[k]*.9?Math.sign(x)*H[k]:Math.sign(x)*(H[k]-r)),
+    n=c.map((x,k)=>x-Math.max(r-H[k],Math.min(H[k]-r,x))),l=Math.hypot(...n)||1;
+    P.setXYZ(i,...c.map((x,k)=>x-n[k]+n[k]/l*r));N.setXYZ(i,n[0]/l,n[1]/l,n[2]/l)}}}
+function envScene(){const e=new THREE.Scene(),p=(w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:c,side:THREE.BackSide}));m.position.set(x,y,z);e.add(m);return m};
+  p(10,6,10,0x8a8f94,0,0,0);for(const x of [-2,2])p(2,.1,1,0xffffff,x,2.8,0).material.side=THREE.FrontSide;return e}
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), PI=Math.PI, R=Math.random;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(Math.min(devicePixelRatio, 1.35),2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.xr.enabled=true;
+renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFramebufferScaleFactor(1.25);
+document.body.append(renderer.domElement,VRButton.createButton(renderer));
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x39434a);
+scene.environment=new THREE.PMREMGenerator(renderer).fromScene(envScene(),.04).texture;
+scene.environmentIntensity=.45;
+const camera=new THREE.PerspectiveCamera(70,1,.03,30);
+scene.add(camera);
+camera.rotation.order='YXZ';
+let headYaw=0,headPitch=-.36,dragLook=null;
+const controls={target:V(0,1.15,-.95),update(){
+  camera.rotation.y=headYaw;camera.rotation.x=headPitch;
+  camera.getWorldDirection(controls.target).multiplyScalar(1.2).add(camera.position);
+}};
+function lookAtPt(tx,ty,tz){
+  const dx=tx-camera.position.x,dy=ty-camera.position.y,dz=tz-camera.position.z;
+  headYaw=Math.atan2(-dx,-dz);headPitch=Math.max(-1.25,Math.min(1.25,Math.atan2(dy,Math.hypot(dx,dz))));
+  controls.update();
+}
+function view(){camera.position.set(0,1.65,.15);lookAtPt(0,1.15,-.95)}
+renderer.domElement.addEventListener('pointerdown',e=>{if(!renderer.xr.isPresenting)dragLook=[e.clientX,e.clientY,headYaw,headPitch]});
+addEventListener('pointermove',e=>{
+  if(!dragLook||renderer.xr.isPresenting)return;
+  const k=camera.fov/70*.0038;
+  headYaw=dragLook[2]-(e.clientX-dragLook[0])*k;
+  headPitch=Math.max(-1.25,Math.min(1.25,dragLook[3]-(e.clientY-dragLook[1])*k));
+});
+addEventListener('pointerup',()=>dragLook=null);
+renderer.domElement.addEventListener('wheel',e=>{
+  if(renderer.xr.isPresenting)return;
+  camera.fov=Math.max(32,Math.min(85,camera.fov+Math.sign(e.deltaY)*4));camera.updateProjectionMatrix();
+},{passive:true});
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov=camera.aspect<1?90:70;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+}
+resize();view();addEventListener('resize',resize);
+renderer.xr.addEventListener('sessionstart',()=>initAudio());
+renderer.xr.addEventListener('sessionend',()=>{resize();view()});
+
+/* Процедурные текстуры */
+function canvasTex(w,h,draw,rep=1){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.repeat.set(rep,rep);t.anisotropy=8;return t;
+}
+function noise(base,dots,lines=0,rep=1){
+  return canvasTex(512,512,g=>{
+    g.fillStyle=base;g.fillRect(0,0,512,512);
+    for(let i=0;i<dots;i++){g.fillStyle=R()<.5?'#0001':'#fff1';g.fillRect(R()*512,R()*512,1+R()*3,1+R()*3)}
+    for(let i=0;i<lines;i++){g.fillStyle=R()<.5?'#0003':'#fff3';g.fillRect(R()*512,R()*512,20+R()*200,1)}
+  },rep);
+}
+const mat=(o)=>new THREE.MeshStandardMaterial(o);
+const paintT=noise('#667f74',14000,60), steelT=noise('#b9bec1',3000,900), concT=noise('#85847f',30000,40,5);
+const paint=mat({map:paintT,bumpMap:paintT,bumpScale:.6,roughness:.55,metalness:.25}),
+  steel=mat({map:steelT,roughness:.25,metalness:.95}),
+  rough=mat({map:noise('#77695c',9000,500),roughness:.65,metalness:.7}),
+  shiny=mat({color:0xf4f6f8,roughness:.12,metalness:1}),
+  dark=mat({color:0x1d2022,roughness:.45,metalness:.6}),
+  chrome=mat({color:0xc9ced3,roughness:.18,metalness:1}), red=mat({color:0xc4140f,roughness:.35}), green=mat({color:0x14973c,roughness:.35}),
+  wood=mat({map:noise('#8a6238',2000,700),roughness:.7});
+
+function mesh(geo,m,x,y,z,parent=scene){
+  const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);
+  o.castShadow=o.receiveShadow=true;parent.add(o);return o;
+}
+const box=(w,h,d,m,x,y,z,p)=>mesh(Math.min(w,h,d)>.03?new RoundedBoxGeometry(w,h,d,2,Math.min(.014,Math.min(w,h,d)*.2)):new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
+const cyl=(r,l,m,x,y,z,p,axis='y',r2=r)=>{
+  const o=mesh(new THREE.CylinderGeometry(r,r2,l,32),m,x,y,z,p);
+  if(axis==='x')o.rotation.z=PI/2;
+  if(axis==='z')o.rotation.x=PI/2;
+  return o;
+};
+const group=(x,y,z,p=scene)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g};
+function label(text,w,h,x,y,z,p=scene,bg='#d8d5c4'){
+  const t=canvasTex(512,Math.round(512*h/w),(g,W,H)=>{
+    g.fillStyle=bg;g.fillRect(0,0,W,H);g.fillStyle='#141414';g.textAlign='center';g.textBaseline='middle';
+    const L=text.split('\n'),s=Math.min(H/L.length*.7,W/Math.max(...L.map(l=>l.length))*1.7);
+    g.font=`bold ${s}px sans-serif`;L.forEach((l,i)=>g.fillText(l,W/2,H*(i+.5)/L.length));
+  });
+  return mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t}),x,y,z,p);
+}
+
+/* Мастерская */
+const floor=mesh(new THREE.PlaneGeometry(14,14),mat({map:concT,bumpMap:concT,roughness:.9}),0,0,0);
+floor.rotation.x=-PI/2;
+const stripeT=canvasTex(64,64,g=>{g.fillStyle='#e8b923';g.fillRect(0,0,64,64);g.strokeStyle='#161616';g.lineWidth=22;for(let i=-64;i<128;i+=45){g.beginPath();g.moveTo(i,0);g.lineTo(i+64,64);g.stroke()}});
+for(const[x,z,w,d] of [[0,-.35,2.1,.07],[0,-1.55,2.1,.07],[-1.05,-.95,.07,1.27],[1.05,-.95,.07,1.27]]){
+  const t=stripeT.clone();t.repeat.set(Math.max(1,w*12),Math.max(1,d*12));
+  box(w,.004,d,mat({map:t}),x,.003,z);
+}
+const wall=mat({color:0xb9b8a8,roughness:.95});
+box(14,3.8,.12,wall,0,1.9,-7.06);box(14,3.8,.12,wall,0,1.9,7.06);box(.12,3.8,14,wall,-7.06,1.9,0);box(.12,3.8,14,wall,7.06,1.9,0);
+label('РАБОТАЙ В ЗАЩИТНЫХ ОЧКАХ!\nУБЕРИ КЛЮЧ ИЗ ПАТРОНА!',1.5,.45,-1.6,1.8,-6.99,scene,'#e8b923');
+scene.add(new THREE.HemisphereLight(0xdfe8ee,0x4a453d,.8));
+const sun=new THREE.DirectionalLight(0xfff4e0,1.1);
+sun.position.set(1,5.75,.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0003;
+Object.assign(sun.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:14});scene.add(sun);
+for(const x of [-1.2,1.2]){
+  box(.9,.04,.2,new THREE.MeshBasicMaterial({color:0xfffbe8}),x,2.9,-.8);
+  const l=new THREE.PointLight(0xfff1d8,2,6);l.position.set(x,2.75,-.8);scene.add(l);
+}
+
+
+const stGlass=new THREE.MeshStandardMaterial({color:0xbae6fd,transparent:true,opacity:.45,side:2});
+/* Участок №2: Детальный сверлильный станок 2Н135 */
+const drillG=group(-2.9,0,-.98);
+box(.72,.12,.82,dark,0,.06,0,drillG);
+for(const x of [-.24,.24])box(.04,.02,.76,shiny,x,.13,0,drillG);
+cyl(.13,1.88,paint,0,1.02,-.18,drillG);
+box(.52,.07,.50,steel,0,.76,.05,drillG);
+for(const x of [-.16,0,.16])box(.02,.015,.46,dark,x,.80,.05,drillG);
+box(.26,.11,.24,dark,0,.85,.05,drillG);box(.26,.08,.04,steel,0,.88,.15,drillG);
+cyl(.012,.14,chrome,.18,.86,.18,drillG,'x');
+const drillHead=box(.44,.48,.58,paint,0,1.72,.02,drillG);
+box(.36,.12,.48,dark,0,2.02,-.04,drillG);
+const drillQuill=cyl(.038,.28,chrome,0,1.40,.16,drillG);
+cyl(.052,.09,steel,0,1.26,.16,drillG);
+const drillBit=cyl(.011,.18,shiny,0,1.14,.16,drillG);
+const drillWheel=group(.25,1.68,.10,drillG);
+mesh(new THREE.TorusGeometry(.10,.01,8,24),chrome,0,0,0,drillWheel).rotation.y=PI/2;
+for(let a=0;a<3;a++){const sp=cyl(.008,.22,chrome,0,0,0,drillWheel);sp.rotation.x=a*PI/3;}
+const drillGuard=mesh(new THREE.CylinderGeometry(.065,.065,.15,16,1,true),stGlass,0,1.22,.16,drillG);drillGuard.rotation.z=.65;
+
+/* Участок №3: Детальный горизонтально-фрезерный станок 6Р82 */
+const millG=group(3.65,0,-.98);
+box(.82,.16,.92,dark,0,.08,0,millG);
+box(.62,1.52,.68,paint,0,.92,-.16,millG);
+box(.44,.16,.86,paint,0,1.68,.10,millG);
+box(.14,.26,.16,dark,0,1.55,.46,millG);
+box(.46,.40,.36,paint,0,.72,.22,millG);for(const x of [-.19,.19])box(.05,.4,.08,dark,x,1.42,.26,millG);const millShaft=cyl(.014,.06,chrome,.58,.96,.26,millG,'x');
+const millTable=group(0,.96,.26,millG);
+box(1.12,.08,.30,steel,0,0,0,millTable);
+for(const z of [-.08,0,.08])box(1.08,.015,.018,dark,0,.045,z,millTable);
+box(.22,.10,.20,dark,0,.09,0,millTable);
+cyl(.022,.76,chrome,0,1.246,.26,millG,'x');
+const millCutter=group(0,1.246,.26,millG);
+cyl(.095,.028,shiny,0,0,0,millCutter,'x');
+for(let i=0;i<12;i++){const a=i*PI/6;box(.03,.025,.025,chrome,0,Math.cos(a)*.095,Math.sin(a)*.095,millCutter);}
+const millWheel=group(.60,.96,.26,millG);
+mesh(new THREE.TorusGeometry(.085,.01,8,24),chrome,0,0,0,millWheel).rotation.y=PI/2;
+cyl(.01,.06,dark,.03,0,.06,millWheel,'x');
+/* Участок №4: Детальный заточной станок 3К634 с кожухами и искрами */
+const grindG=group(0,0,2.3);grindG.rotation.y=PI;
+box(.58,.08,.52,dark,0,.04,0,grindG);
+box(.44,.82,.38,paint,0,.46,0,grindG);
+box(.36,.03,.28,steel,0,.62,.22,grindG);
+box(.64,.26,.32,paint,0,1.00,0,grindG);
+for(const x of [-.32,.32]){
+  const hood=paint.clone();hood.side=2;mesh(new THREE.CylinderGeometry(.18,.18,.08,32,1,true,PI*.35,PI*1.25),hood,x,1,.05,grindG).rotation.z=PI/2;
+  cyl(.045,.06,chrome,x,1,.05,grindG,'x');
+}
+const grindWheelL=cyl(.16,.042,mat({color:0x94a3b8,roughness:.85}),-.32,1.00,.05,grindG,'x');
+const grindWheelR=cyl(.16,.042,mat({color:0x38bdf8,roughness:.75}),.32,1.00,.05,grindG,'x');
+const grindShield=group(-.32,1.22,.14,grindG);
+box(.18,.18,.012,stGlass,0,0,0,grindShield);
+box(.19,.015,.02,dark,0,.09,0,grindShield);
+grindShield.rotation.x=-.95;
+const grindRest=group(-.32,.94,.245,grindG);
+box(.14,.018,.08,steel,0,0,0,grindRest);
+box(.04,.06,.04,dark,0,-.03,-.02,grindRest);
+for(let i=0;i<4;i++){box(.55,1.75,.45,mat({color:0x334155,roughness:.5}),-4.6+i*.6,.88,-4.3)}
+for(const y of [.4,.95,1.5])box(2.2,.04,.45,dark,2.6,y,-4.3);
+for(const x of [1.55,3.65])box(.05,1.8,.05,dark,x,.9,-4.3);
+for(let i=0;i<10;i++)cyl(.034,.4,shiny,1.7+i*.19,.454,-4.3,scene,'z');
+
+
+document.querySelectorAll('#walk-ui .wbtn').forEach(b=>{const d=b.dataset.d;b.addEventListener('pointerdown',e=>{e.stopPropagation();moveDir[d]=1});for(const t of ['pointerup','pointerleave','pointercancel'])b.addEventListener(t,()=>moveDir[d]=0)});
+document.getElementById('home-btn').onclick=()=>goStation(0);
+renderer.xr.addEventListener('sessionstart',()=>{renderer.shadowMap.enabled=true;scene.environmentIntensity=.65;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true})});
+renderer.xr.addEventListener('sessionend',()=>{scene.environmentIntensity=.45});
+/* Станок: тумбы, корыто, станина */
+for(const x of [-.52,.55]){box(.36,.72,.42,paint,x,.36,-.98);box(.26,.5,.01,dark,x,.38,-.765)}
+box(1.5,.02,.5,dark,0,.73,-.98);box(1.5,.08,.015,paint,0,.77,-.73);box(1.5,.08,.015,paint,0,.77,-1.23);
+const chips=new THREE.InstancedMesh(new THREE.TorusGeometry(.014,.0025,4,10,4.5),shiny,220),dm=new THREE.Object3D();
+for(let i=0;i<220;i++){dm.position.set(-.3+R()*.9,.745+R()*.02,-1.18+R()*.4);dm.rotation.set(R()*6,R()*6,R()*6);dm.updateMatrix();chips.setMatrixAt(i,dm.matrix)}
+scene.add(chips);
+box(1.45,.14,.26,paint,0,.88,-.98);
+for(const z of [-1.07,-.89])box(1.4,.035,.045,steel,0,.965,z);
+cyl(.012,1.05,steel,.17,.87,-.83,scene,'x');
+/* Передняя бабка и пульт */
+box(.45,.45,.32,paint,-.49,1.175,-.96);
+label('16К20   n, об/мин\n12.5  100  400\n50  200  800\n1600',.22,.11,-.56,1.325,-.798);
+for(const x of [-.4,-.31]){cyl(.022,.02,dark,x,1.31,-.79,scene,'z');const l=cyl(.007,.09,steel,x+.015,1.34,-.775);l.rotation.z=-.5;mesh(new THREE.SphereGeometry(.016),dark,x+.038,1.38,-.775)}
+box(.38,.14,.01,dark,-.48,1.14,-.797);
+const startB=cyl(.028,.03,green,-.59,1.15,-.78,scene,'z');
+const stopB=group(-.48,1.15,-.79);cyl(.018,.03,dark,0,0,.005,stopB,'z');
+const cap=mesh(new THREE.SphereGeometry(.038,24,12,0,PI*2,0,PI/2),red,0,0,.02,stopB);cap.rotation.x=PI/2;
+const toggle=group(-.37,1.15,-.79);cyl(.018,.015,steel,0,0,0,toggle,'z');
+const lever=group(0,0,0,toggle);cyl(.007,.055,shiny,0,0,.028,lever,'z');lever.rotation.x=.5;
+for(const[t,x] of [['ПУСК',-.59],['СТОП',-.48],['СВЕТ',-.37]])label(t,.08,.025,x,1.093,-.79);
+
+/* Патрон и заготовка */
+const chuck=group(-.21,1.2,-.95);
+cyl(.13,.075,steel,0,0,0,chuck,'x');cyl(.05,.08,dark,.003,0,0,chuck,'x');
+for(let i=0;i<3;i++){const j=group(0,0,0,chuck);j.rotation.x=i*PI*2/3;box(.05,.075,.035,dark,.05,.082,0,j)}
+const raw=cyl(.047,.52,rough,.26,0,0,chuck,'x'), done=cyl(.041,1,shiny,0,0,0,chuck,'x');
+function setCut(k){
+  const L=.25*k, rest=.52-L;
+  raw.scale.y=rest/.52;raw.position.x=.03+rest/2;
+  done.visible=k>.001;done.scale.y=Math.max(L,.001);done.position.x=.55-L/2;
+}
+/* Ключ в патроне */
+const keyHome=V(-.21,1.325,-.95);
+const key=group(0,0,0);
+cyl(.011,.12,steel,0,.055,0,key);cyl(.009,.15,steel,0,.115,0,key,'z');
+for(const z of [-.075,.075])mesh(new THREE.SphereGeometry(.015),red,0,.115,z,key);
+/* Защитный экран */
+const shield=group(-.14,1.42,-1.1);
+const glass=new THREE.MeshPhysicalMaterial({color:0x9fd8ee,transparent:true,opacity:.25,roughness:.05,side:2,depthWrite:false});
+box(.26,.008,.3,glass,0,0,.15,shield);box(.26,.24,.008,glass,0,-.12,.3,shield);
+box(.28,.018,.018,dark,0,-.24,.3,shield);cyl(.015,.3,dark,0,0,0,shield,'x');
+box(.04,.48,.04,paint,-.14,1.19,-1.11);
+box(.03,.22,.03,dark,-.3,1.505,-1.05);box(.3,.025,.025,dark,-.16,1.6,-1.05);box(.025,.025,.1,dark,-.02,1.6,-1.01);
+/* Задняя бабка */
+box(.18,.16,.2,paint,.62,1.06,-.98);cyl(.072,.19,paint,.62,1.2,-.95,scene,'x');
+cyl(.028,.18,shiny,.46,1.2,-.95,scene,'x');
+const tip=cyl(0,.035,shiny,.36,1.2,-.95,scene,'x',.026);
+cyl(.05,.015,steel,.73,1.2,-.95,scene,'x');
+/* Суппорт */
+const car=group(.38,0,-.84);
+box(.2,.07,.34,paint,0,1.015,-.06,car);box(.11,.04,.29,steel,0,1.07,.06,car);
+box(.22,.2,.07,paint,0,.93,.1,car);
+box(.085,.085,.085,dark,0,1.133,.1,car);box(.022,.022,.1,steel,0,1.185,.05,car);
+const tool=cyl(0,.025,mat({color:0xd9a441,metalness:.9,roughness:.3}),0,1.187,.008,car,'z',.012);tool.rotation.x=-PI/2;
+function wheel(x,y,z){
+  const w=group(x,y,z,car);
+  mesh(new THREE.TorusGeometry(.055,.009,10,32),steel,0,0,0,w);
+  box(.105,.012,.01,steel,0,0,0,w);cyl(.012,.06,dark,0,0,-.025,w,'z');cyl(.009,.045,dark,.05,0,.025,w,'z');
+  return w;
+}
+const wCross=wheel(0,1.09,.24), wLong=wheel(-.15,.93,.17);
+
+/* Верстак и инструмент */
+box(1.1,.05,.45,wood,1.35,.9,-.55);
+for(const x of [.84,1.86])for(const z of [-.74,-.36])box(.05,.88,.05,dark,x,.44,z);
+const goggles=group(.95,.96,-.48);
+const gBlue=mat({color:0x0284c7,roughness:.35,metalness:.1});
+const gPoly=new THREE.MeshStandardMaterial({color:0xbae6fd,transparent:true,opacity:.45,roughness:.12,metalness:.3,side:2});
+box(.185,.066,.052,gBlue,0,0,0,goggles);
+for(const x of [-.044,.044]){mesh(new THREE.BoxGeometry(.076,.05,.058),gPoly,x,0,.003,goggles);mesh(new THREE.TorusGeometry(.036,.005,8,24),dark,x,0,.028,goggles)}
+box(.018,.026,.062,dark,0,.005,.003,goggles);
+for(const x of [-.092,.092])box(.012,.048,.055,dark,x,0,-.015,goggles);
+const strap=mesh(new THREE.TorusGeometry(.088,.007,8,24,Math.PI),dark,0,.005,-.025,goggles);strap.rotation.x=Math.PI/2;
+const auxGoggles=[];
+function makeStationBench(bx,bz,rotY=0){
+  const bg=group(bx,0,bz);bg.rotation.y=rotY;
+  box(.54,.04,.42,wood,0,.86,0,bg);
+  for(const lx of [-.23,.23])for(const lz of [-.17,.17])box(.04,.84,.04,dark,lx,.42,lz,bg);
+  // Наряд-задание на столе
+  const bp=box(.18,.005,.22,mat({color:0xf8fafc,roughness:.7}),.11,.883,.02,bg);
+  // Штангенциркуль и щётка для антуража рабочего места
+  box(.20,.007,.016,steel,-.06,.884,-.11,bg);box(.016,.007,.06,steel,-.14,.884,-.09,bg);
+  box(.13,.018,.026,wood,.08,.89,-.12,bg);box(.06,.028,.024,dark,.11,.872,-.12,bg);
+  // Защитные очки на каждом столе
+  const gg=group(-.10,.915,.05,bg);
+  const a1=mesh(new THREE.CylinderGeometry(.095,.095,.058,24,1,true,-1.15,2.3),gPoly,0,0,-.06,gg);
+  const gf2=gBlue.clone();gf2.side=2;
+  mesh(new THREE.CylinderGeometry(.097,.097,.009,24,1,true,-1.15,2.3),gf2,0,.033,-.06,gg);
+  mesh(new THREE.CylinderGeometry(.097,.097,.009,24,1,true,-1.15,2.3),gf2,0,-.033,-.06,gg);
+  for(const sx of [-.087,.087])box(.012,.07,.02,gBlue,sx,0,-.022,gg);
+  const b2=mesh(new THREE.TorusGeometry(.087,.006,8,24,PI),dark,0,0,-.028,gg);b2.rotation.x=-PI/2;
+  auxGoggles.push(gg);
+  return {bg,bp,gg};
+}
+const bDrill=makeStationBench(-2.02,-.78,0);
+const bMill=makeStationBench(2.68,-.72,0);
+const bGrind=makeStationBench(.92,1.85,PI);
+
+
+
+/* Гибкая лампа */
+
+cyl(.025,.07,paint,-.02,1.555,-.97,scene,'y',.065);
+const bulb=mesh(new THREE.SphereGeometry(.026),mat({color:0x555555,emissive:0xffdf90,emissiveIntensity:0}),-.02,1.52,-.97);
+const spot=new THREE.SpotLight(0xffd995,0,2,.55,.5);spot.position.set(-.02,1.52,-.97);spot.target.position.set(.05,1.2,-.95);scene.add(spot,spot.target);
+const beam=mesh(new THREE.ConeGeometry(.17,.34,32,1,true),new THREE.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.09,depthWrite:false,side:2,blending:THREE.AdditiveBlending}),-.02,1.35,-.97);
+beam.castShadow=false;beam.visible=false;
+
+
+const moveDir={f:0,b:0,l:0,r:0};
+/* Детализация цеха: часы на стене, стол ОТК и контейнер стружки */
+const clockG=group(0,2.75,-6.97);
+mesh(new THREE.CylinderGeometry(.24,.24,.04,32),dark,0,0,0,clockG).rotation.x=Math.PI/2;
+mesh(new THREE.CircleGeometry(.21,32),new THREE.MeshBasicMaterial({color:0xf8fafc}),0,0,.022,clockG);
+box(.012,.14,.01,dark,0,.05,.025,clockG);box(.01,.10,.01,red,.04,0,.026,clockG).rotation.z=-1.1;
+/* Стол ОТК справа-сзади для сдачи готовой детали */
+box(.8,.05,.55,wood,2.15,.85,-1.65);
+for(const x of [1.8,2.5])for(const z of [-1.88,-1.42])box(.05,.82,.05,dark,x,.41,z);
+
+/* Контейнер для металлической стружки слева от станка */
+box(.38,.42,.38,mat({color:0xb45309,roughness:.6}),-1.35,.21,-.85);
+
+
+/* Расширенные узлы 16К20 и оснастка для 12 шагов */
+const blueprint=box(.22,.006,.28,mat({color:0xf8fafc,roughness:.7}),1.3,.928,-.55);
+const brushTool=group(1.62,.994,-.42);
+box(.16,.022,.032,wood,0,0,0,brushTool);
+box(.08,.038,.03,dark,.04,-.025,0,brushTool);
+const caliperTool=group(1.62,.931,-.68);
+box(.26,.008,.02,steel,0,0,0,caliperTool);box(.02,.008,.08,steel,-.11,0,.03,caliperTool);
+
+/* Рычаг коробки скоростей на передней бабке */
+const speedLever=group(-.62,.98,-.78);
+cyl(.022,.02,dark,0,0,0,speedLever,'z');
+const spArm=cyl(.007,.11,steel,.02,.04,.02,speedLever);spArm.rotation.z=-.4;
+mesh(new THREE.SphereGeometry(.016),red,.04,.09,.02,speedLever);
+
+/* Задняя бабка и выдвижная пиноль */
+const tailQuill=cyl(.026,.24,steel,.62,1.2,-.95,scene,'x');
+const tailBox=box(.28,.22,.22,paint,.78,1.16,-.95);
+
+/* Кран и струя СОЖ (охлаждающая жидкость) */
+const coolantValve=cyl(.024,.02,mat({color:0x0284c7,roughness:.3}),-.07,.96,.145,car,'z');
+const coolantJet=mesh(new THREE.CylinderGeometry(.004,.008,.1,12),new THREE.MeshBasicMaterial({color:0x7dd3fc,transparent:true,opacity:.65}),-.02,1.298,-.1,car);
+box(.016,.31,.016,dark,-.02,1.2,-.2,car);box(.016,.016,.11,dark,-.02,1.355,-.145,car);coolantJet.visible=false;
+
+/* Ящик ОТК на столе справа-сзади */
+const otkBox=box(.38,.16,.30,mat({color:0x1d4ed8,roughness:.45}),2.15,.955,-1.65);
+const doneShaft=cyl(.038,.28,steel,2.15,1.073,-1.65,scene,'z');doneShaft.visible=false;
+
+
+/* Детализация 2Н135, 6Р82, 3К634 */
+const ball=(r,m,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,16,10),m,x,y,z,p);
+const lever3=(p,x,y,z)=>{cyl(.009,.09,chrome,x,y,z+.045,p,'z');ball(.02,red,x,y,z+.095,p)};
+const lamp3=(p,x,y,z,dx)=>{box(Math.abs(dx)+.02,.018,.018,dark,x+dx/2,y,z,p);cyl(.025,.07,paint,x+dx,y-.04,z,p,'y',.055);ball(.02,new THREE.MeshBasicMaterial({color:0xfff1c0}),x+dx,y-.075,z,p)};
+const swarf=(p,x,y,z,sx,sz)=>many(new THREE.TorusGeometry(.009,.0018,4,8,4.5),shiny,60,o=>{o.position.set(x+(R()-.5)*sx,y,z+(R()-.5)*sz);o.rotation.set(PI/2+R()*.3,0,R()*6)},p);
+const wheelParts=(w,r)=>{for(let a=0;a<3;a++)box(.008,r*2,.008,chrome,0,0,0,w).rotation.x=a*PI/3;ball(.016,dark,.02,r,0,w)};
+for(const[x,z,w,d] of [[-2.9,-.9,1.3,1.4],[3.65,-.8,1.7,1.5],[0,2.3,1.4,1.1]])for(const k of [-1,1]){box(w,.004,.05,mat({color:0xeab308}),x,.002,z+k*d/2);box(.05,.004,d,mat({color:0xeab308}),x+k*w/2,.002,z)}
+/* 2Н135 */
+cyl(.165,.14,dark,0,.7,-.18,drillG);box(.14,.07,.2,paint,0,.70,-.06,drillG);
+box(.03,1.2,.02,steel,0,.9,-.045,drillG);
+cyl(.1,.24,paint,0,2.2,-.1,drillG);cyl(.075,.03,dark,0,2.335,-.1,drillG);
+for(const x of [-.13,.13])lever3(drillG,x,1.83,.31);
+label('2Н135\nØ max 35 мм',.2,.09,0,1.66,.312,drillG);
+for(const x of [-.09,.09])box(.04,.05,.18,steel,x,.93,.05,drillG);
+box(.13,.06,.1,rough,0,.935,.14,drillG);cyl(.012,.1,chrome,0,.85,.21,drillG,'z');cyl(.007,.11,chrome,0,.85,.255,drillG,'x');
+for(let i=0;i<6;i++){const a=i*PI/3;ball(.014,dark,0,Math.cos(a)*.11,Math.sin(a)*.11,drillWheel)}
+lamp3(drillG,-.22,1.52,.2,-.09);swarf(drillG,0,.798,.2,.44,.14);
+/* 6Р82 */
+cyl(.045,.38,chrome,0,.34,.22,millG);cyl(.075,.04,dark,0,.18,.22,millG);
+for(const x of [-.2,.2])box(.05,1.1,.03,steel,x,.95,.19,millG);
+box(.4,.42,.18,paint,0,.55,-.58,millG);
+box(.012,.6,.44,dark,-.313,.7,-.18,millG);for(let i=0;i<5;i++)box(.012,.014,.34,steel,-.32,.55+i*.06,-.18,millG);
+for(const z of [-.3,-.12]){cyl(.012,.07,chrome,-.35,1.25,z,millG,'x');ball(.024,red,-.39,1.25,z,millG)}
+label('6Р82',.22,.09,0,1.43,.181,millG);
+const knee=group(0,.72,.43,millG);mesh(new THREE.TorusGeometry(.09,.01,8,28),chrome,0,0,0,knee);for(let a=0;a<3;a++)box(.18,.009,.009,chrome,0,0,0,knee).rotation.z=a*PI/3;cyl(.014,.05,chrome,0,0,-.012,knee,'z');ball(.016,dark,.09,0,.018,knee);
+wheelParts(millWheel,.085);
+box(.16,.04,.1,rough,0,.16,0,millTable);for(const z of [-.075,.075])box(.2,.05,.03,steel,0,.16,z,millTable);
+for(let i=0;i<24;i++){const a=i*PI/12;box(.034,.012,.014,shiny,0,Math.cos(a)*.1,Math.sin(a)*.1,millCutter).rotation.x=a}
+for(const x of [-.14,.14])cyl(.035,.09,steel,x,1.246,.26,millG,'x');
+lamp3(millG,-.31,1.45,.1,-.1);swarf(millTable,.33,.042,0,.3,.22);
+/* 3К634 */
+box(.05,.03,.11,dark,-.32,.915,.2,grindG);
+box(.14,.018,.08,steel,.32,.94,.245,grindG);box(.05,.03,.11,dark,.32,.915,.2,grindG);
+
+const sh2=group(.32,1.22,.14,grindG);sh2.rotation.x=-.95;box(.18,.18,.012,stGlass,0,0,0,sh2);
+for(const x of [-.32,.32])box(.025,.07,.025,dark,x,1.19,.08,grindG);
+cyl(.045,.08,steel,0,.675,.27,grindG);
+label('3К634',.2,.08,0,.78,.192,grindG);
+for(const[x,m] of [[-.07,green],[.07,red]])cyl(.025,.025,m,x,1,.17,grindG,'z');
+box(.02,.26,.02,dark,0,1.26,-.08,grindG);box(.02,.02,.14,dark,0,1.38,-.02,grindG);ball(.035,paint,0,1.37,.06,grindG);
+for(const x of [-.24,.24])for(const z of [-.21,.21])cyl(.018,.016,chrome,x,.088,z,grindG);
+/* Шкафчики СИЗ и второй стеллаж */
+for(let i=0;i<4;i++){const x=-4.6+i*.6;box(.48,1.62,.012,mat({color:0x475569,roughness:.4,metalness:.5}),x,.9,-4.069);box(.02,.14,.025,chrome,x+.17,.95,-4.05);for(let k=0;k<4;k++)box(.26,.012,.008,dark,x,1.5+k*.04,-4.06)}
+label('СИЗ',.5,.18,-3.7,1.3,-4.055);
+for(const y of [.35,.85,1.35])box(1.4,.04,.45,dark,-1.3,y,-4.3);
+for(const x of [-1.95,-.65])box(.05,1.6,.05,dark,x,.8,-4.3);
+for(let i=0;i<5;i++)box(.18,.14,.3,mat({color:i%2?0x1d4ed8:0xb45309}),-1.78+i*.24,.94,-4.3);
+
+/* 3D-табло */
+cyl(.02,2.1,dark,.55,1.05,-1.28);
+const bc=document.createElement('canvas');bc.width=1024;bc.height=480;
+const bg=bc.getContext('2d'),boardT=new THREE.CanvasTexture(bc);boardT.colorSpace=THREE.SRGBColorSpace;
+const board=mesh(new THREE.PlaneGeometry(.95,.44),new THREE.MeshBasicMaterial({map:boardT,toneMapped:false}),.75,2.22,-1.42);board.rotation.y=-.22;
+
+/* Искры */
+const N=120,sp=new Float32Array(N*3).fill(-9),vel=Array.from({length:N},()=>V(0,0,0)),life=new Array(N).fill(0);
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+const sparks=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffb23a,size:.009,blending:THREE.AdditiveBlending}));
+sparks.frustumCulled=false;scene.add(sparks);
+
+/* Звук */
+let ac,motor,mg;
+let cg,nb,out;
+function noiseSrc(type,freq,q,dest){
+  const n=ac.createBufferSource(),f=ac.createBiquadFilter();n.buffer=nb;n.loop=true;
+  f.type=type;f.frequency.value=freq;f.Q.value=q;n.connect(f).connect(dest);n.start();return n;
+}
+function initAudio(){
+  if(ac){ac.resume();return}
+  ac=new AudioContext();out=ac.createDynamicsCompressor();out.connect(ac.destination);
+  nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
+  const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=R()*2-1;
+  mg=ac.createGain();mg.gain.value=0;mg.connect(out);
+  const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=900;f.connect(mg);
+  motor=[[1,'triangle',1],[2.01,'sine',.5],[3.98,'sine',.22],[7.13,'triangle',.08]].map(([m,type,v])=>{
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.m=m;g.gain.value=v;o.connect(g).connect(f);o.start();return o});
+  noiseSrc('bandpass',260,.8,mg);
+  cg=ac.createGain();cg.gain.value=0;cg.connect(out);
+  noiseSrc('bandpass',3100,6,cg);noiseSrc('bandpass',5400,12,cg);
+}
+function tone(freq,dur,t,type,vol){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(out);o.start(t);o.stop(t+dur+.02);
+}
+function beep(freq,dur,delay=0,type='square'){
+  if(!ac)return;const t=ac.currentTime+delay;
+  if(freq===320){const g=ac.createGain();g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.03);g.connect(out);noiseSrc('bandpass',2200,2,g).stop(t+.04);return tone(180,.05,t,'sine',.12)}
+  if([540,580,620,650,680,720,780].includes(freq))return [1,2.76,5.4].forEach((m,i)=>tone(freq*m*1.6,.5/(i+1),t,'sine',.09/(i+1)));
+  if(freq<200)return tone(freq,dur,t,'sine',.3);
+  tone(type==='square'?freq*.7:freq,dur*1.6,t,type==='square'?'triangle':'sine',.11);
+}
+addEventListener('pointerdown',initAudio);
+
+/* Логика */
+const TASKS=[
+  'Нажмите на наряд-задание: белый чертёж на верстаке справа от станка.',
+  'Наденьте защитные очки: на верстаке справа, левее чертежа.',
+  'Замерьте заготовку (Ø40.0 мм): штангенциркуль на верстаке справа.',
+  'Поставьте 400 об/мин: рычаг с красным шариком на передней бабке слева.',
+  'Подведите пиноль: задняя бабка на станине справа.',
+  'Выньте ключ из патрона: сверху на патроне у передней бабки.',
+  'Опустите прозрачный защитный экран над патроном.',
+  'Включите свет: тумблер «Свет» на передней бабке слева.',
+  'Откройте СОЖ: синий кран на фартуке суппорта.',
+  'Нажмите зелёную кнопку «Пуск» на передней бабке слева.',
+  'Проточите вал до Ø36.0 мм: маховик на суппорте.',
+  'Нажмите красную кнопку «Стоп» на передней бабке слева.'
+];
+let examMode=false,hasCaliper=false,spindleGear=false,tailLocked=false,coolantOn=false,preMeasured=false,hasBrush=false,chipsSwept=false,partRemoved=false,subStage=0;
+let step,glasses,keyIn,down,lamp,on,cut,cutting,w=0,busy,errors,msg,alarm,tweens=[];
+const tween=(d,fn,end)=>tweens.push({t:0,d,fn,end});
+function move(o,to,d,end,arc=.2){
+  const from=o.position.clone();
+  tween(d,k=>{o.position.lerpVectors(from,to,k);o.position.y+=Math.sin(k*PI)*arc},end);
+}
+const AUX_CFG=[null,
+  {name:"Сверлильный 2Н135",key:"dStep",acts:["drill_lamp","drill_vise","drill_gear","drill_guard","drill_head","drill_wheel","drill_head"],
+   steps:["Включите светильник над столом (слева на колонне).","Зажмите заготовку в тисках (рукоятка тисков).","Выберите обороты рычагом на сверлильной бабке.","Опустите защитный кожух сверла.","Нажмите на сверлильную головку для пуска.","Поверните штурвал подачи для сверления Ø12 мм.","Нажмите на головку для остановки шпинделя.","Деталь просверлена! Смена на 2Н135 завершена."]},
+  {name:"Фрезерный 6Р82",key:"mStep",acts:["mill_lamp","mill_vise","mill_gear","mill_knee","mill_head","mill_wheel","mill_head"],
+   steps:["Включите светильник рабочей зоны (слева).","Закрепите заготовку в тисках на столе.","Выберите скорость рычагом коробки подач (слева).","Поднимите консоль стола маховиком.","Нажмите на фрезерную головку для пуска фрезы.","Поверните маховик подачи стола для нарезки паза.","Нажмите на головку для остановки фрезерного станка.","Шпоночный паз готов! Смена на 6Р82 завершена."]},
+  {name:"Заточной 3К634",key:"gStep",acts:["grind_lamp","grind_gap","grind_shield","grind_start","grind_rest","grind_cool","grind_stop"],
+   steps:["Включите светильник над заточным станком.","Выставьте зазор 2 мм: нажмите на подручник.","Опустите защитный экран над кругом.","Нажмите зелёную кнопку «Пуск» на корпусе точила.","Подведите резец по подручнику к кругу для заточки.","Охладите резец в водяном лотке на тумбе.","Нажмите красную кнопку «Стоп» для остановки круга.","Резец заточен и охлаждён! Смена на 3К634 завершена."]}
+];
+function showAux(){
+  const cfg=AUX_CFG[activeSt],cur=stState[cfg.key]||0,tot=cfg.steps.length-1,fin=cur>=tot;
+  const head=alarm?"ГРУБОЕ НАРУШЕНИЕ ТБ!":fin?`${cfg.name}: готово (${tot}/${tot})`:`${cfg.name} — Шаг ${cur+1}/${tot}${examMode?" [ЭКЗАМЕН]":""}`;
+  const task=examMode&&!fin?"Режим ЭКЗАМЕН: выполните следующий этап по техпроцессу.":cfg.steps[cur];
+  document.getElementById("txt").innerHTML=`<b>${head}</b><br>${task}<br><i>${msg||"Выполняйте операции по техпроцессу участка."}</i>`;
+  document.getElementById("hud").className=alarm?"bad":"";
+  document.getElementById("restart").style.display="none";
+  document.getElementById("hud").style.setProperty("--p",(cur/tot*100)+"%");
+}
+function show(){
+  if(activeSt!==0)return showAux();
+  const fin=step===12;
+  const subTxt=['Нажмите красную кнопку «Стоп» на передней бабке слева.','Замерьте деталь: штангенциркуль на верстаке справа.','Возьмите щётку: на верстаке справа.','Сметите стружку в корыте под станиной.','Снимите вал: у патрона на станине.','Сдайте деталь: нажмите синий ящик на столе ОТК справа-сзади.'][subStage]||'';
+  let task=fin?`Смена завершена! Грубых нарушений ТБ: ${errors}. ${errors?'Зачёт с замечаниями.':'Идеальная работа!'}`:(step===11?subTxt:(examMode?'Режим ЭКЗАМЕН: выполните следующий этап по техпроцессу.':TASKS[step]));
+  const head=alarm?'ГРУБОЕ НАРУШЕНИЕ ТБ!':fin?'Упражнение завершено':`Шаг ${step+1}/12${examMode?' [ЭКЗАМЕН]':''}`;
+  document.getElementById('txt').innerHTML=`<b>${head}</b><br>${task}<br><i>${msg}</i>`;
+  document.getElementById('hud').className=alarm?'bad':'';
+  document.getElementById('restart').style.display=fin?'block':'none';
+  bg.fillStyle=alarm?'#a11812':'#111b24';bg.fillRect(0,0,1024,480);
+  for(let i=0;i<12;i++){bg.fillStyle=i<step?'#ffb21a':'#ffffff26';bg.fillRect(36+i*80,26,72,10)}
+  document.getElementById('hud').style.setProperty('--p',Math.min(step,12)/12*100+'%');
+  let y,k=1;
+  const wrap=(text,size,color,draw)=>{size*=k;bg.font=`bold ${size}px sans-serif`;bg.fillStyle=color;let line='';
+    for(const word of text.split(' ')){if(line&&bg.measureText(line+word).width>950){if(draw)bg.fillText(line,36,y);y+=size*1.22;line=''}line+=word+' '}
+    if(draw)bg.fillText(line,36,y);y+=size*1.4};
+  const all=d=>{y=95;wrap(head,38,'#fff',d);wrap(task,30,'#e2e8f0',d);wrap(msg||'',24,'#94a3b8',d)};
+  for(all(false);y>(fin?385:465)&&k>.5;all(false))k-=.05;all(true);
+  if(fin){bg.fillStyle='#2563eb';bg.fillRect(312,385,400,75);bg.fillStyle='#fff';bg.fillText('Начать заново',390,432)}
+  boardT.needsUpdate=true;
+}
+function say(m){msg=m;show()}
+function next(m){step++;beep(880,.15,0,'sine');beep(1320,.2,.12,'sine');say(m)}
+function violation(){
+  const fly=keyIn&&activeSt===0;errors++;busy=alarm=true;
+  [0,.3,.6,.9,1.2].forEach(d=>{beep(900,.15,d);beep(600,.15,d+.15)});
+  say([fly&&'Пуск с ключом в патроне: ключ вылетает с огромной силой!',!glasses&&'Пуск без защитных очков!'].filter(Boolean).join(' ')||'Пуск без защиты рабочей зоны!');
+  if(fly)shield.rotation.x=0;
+  if(fly)move(key,V(-.17,1.33,-.8),.25,()=>{
+    beep(120,.4,0,'sawtooth');
+    tween(.8,k=>key.rotation.z=k*9);
+    move(key,V(-.05,.04,-.5),.8,null,.35);
+  },.05);
+  tween(3.5,()=>{},()=>{
+    busy=alarm=false;shield.rotation.x=down?0:-1.7;
+    if(fly){key.position.copy(keyHome);key.rotation.set(0,0,0)}
+    say('Двигатель не запущен. Устраните нарушение и продолжайте.');
+  });
+}
+
+let activeSt=0,workT=0;
+const stState={dStep:0,drillOn:0,mStep:0,millOn:0,gStep:0,grindOn:0};
+const ST_POS=[
+  {p:[0,1.65,0],t:[0,1.3,-.95],name:'Токарный 16К20'},
+  {p:[-2.9,1.65,.15],t:[-2.9,1.25,-.95],name:'Сверлильный 2Н135'},
+  {p:[3.65,1.65,.55],t:[3.65,1.15,-.85],name:'Фрезерный 6Р82'},
+  {p:[0,1.65,1.25],t:[0,1.15,2.3],name:'Заточной 3К634'}
+];
+function goStation(idx){
+  activeSt=idx;const s=ST_POS[idx];
+  camera.position.set(...s.p);lookAtPt(...s.t);controls.update();
+  msg="";show();return;
+}
+document.querySelectorAll('#station-bar .wbtn').forEach(b=>b.onclick=()=>goStation(Number(b.dataset.st)));
+
+function actExtra(a){
+  if(!glasses)return violation();
+  const S=stState;
+  if(a==='drill_lamp'&&S.dStep===0){S.dStep=1;beep(520,.1);return say('2Н135: Местный светильник включён.');}
+  if(a==='drill_vise'&&S.dStep===1){S.dStep=2;beep(560,.12);return say('2Н135: Заготовка жёстко зажата в тисках.');}
+  if(a==='drill_gear'&&S.dStep===2){S.dStep=3;beep(580,.12);return say('2Н135: Обороты сверла установлены (500 об/мин).');}
+  if(a==='drill_guard'&&S.dStep===3){S.dStep=4;drillGuard.rotation.z=0;beep(540,.12);return say('2Н135: Защитный кожух сверла опущен.');}
+  if(a==='drill_head'){
+    if(S.dStep<4)return violation();
+    if(S.dStep===4){S.dStep=5;S.drillOn=1;beep(620,.15);return say('2Н135: Шпиндель запущен! Поверните штурвал подачи.');}
+    if(S.dStep===6){S.dStep=7;S.drillOn=0;beep(320,.15);return say('2Н135: Шпиндель остановлен. Деталь готова!');}
+  }
+  if(a==='drill_wheel'&&S.dStep===5&&S.drillOn){
+    S.dStep=6;beep(780,.2);workT=2;busy=true;tween(2,k=>{const d=Math.sin(k*PI)*.14;drillQuill.position.y=1.40-d;drillBit.position.y=1.14-d;drillWheel.rotation.x=d*14;if(k>.4)hole.visible=true},()=>busy=false);
+    return say('2Н135: Отверстие Ø12 мм просверлено! Остановите шпиндель.');
+  }
+  if(a==='mill_lamp'&&S.mStep===0){S.mStep=1;beep(520,.1);return say('6Р82: Светильник рабочей зоны включён.');}
+  if(a==='mill_vise'&&S.mStep===1){S.mStep=2;beep(560,.12);return say('6Р82: Заготовка зажата в тисках на столе.');}
+  if(a==='mill_gear'&&S.mStep===2){S.mStep=3;beep(580,.12);return say('6Р82: Скорость шпинделя и подачи установлена.');}
+  if(a==='mill_knee'&&S.mStep===3){S.mStep=4;tween(.6,k=>millTable.position.y=.96+k*.04);beep(600,.14);return say('6Р82: Консоль стола поднята на рабочую высоту.');}
+  if(a==='mill_head'){
+    if(S.mStep===4){S.mStep=5;S.millOn=1;beep(600,.15);return say('6Р82: Фреза вращается! Поверните маховик подачи стола.');}
+    if(S.mStep===6){S.mStep=7;S.millOn=0;beep(300,.15);return say('6Р82: Фрезерный станок остановлен. Деталь готова!');}
+  }
+  if(a==='mill_wheel'&&S.mStep===5&&S.millOn){
+    S.mStep=6;beep(760,.2);workT=4;busy=true;tween(4,k=>{const x=k<.2?-.11*k/.2:k<.8?-.11+.22*(k-.2)/.6:.11*(1-k)/.2;millTable.position.x=x;millWheel.rotation.x=x*40;
+      contact=k>.2&&k<.8&&Math.abs(x)<.085;if(k>.2){const f=k<.8?Math.max(0,Math.min(1,(x+.08)/.16)):1;groove.visible=f>0;groove.scale.x=Math.max(f,.01);groove.position.x=.08-.08*f}},()=>{busy=contact=false});
+    return say('6Р82: Шпоночный паз отфрезерован! Остановите станок.');
+  }
+  if(a==='grind_lamp'&&S.gStep===0){S.gStep=1;beep(520,.1);return say('3К634: Светильник над кругом включён.');}
+  if(a==='grind_gap'&&S.gStep===1){S.gStep=2;tween(.4,k=>grindRest.position.z=.245-k*.015);beep(560,.12);return say('3К634: Зазор подручника 2 мм выставлен.');}
+  if(a==='grind_shield'&&S.gStep===2){S.gStep=3;grindShield.rotation.x=0;beep(540,.12);return say('3К634: Защитный экран круга опущен.');}
+  if(a==='grind_start'){
+    if(S.gStep<3)return violation();
+    if(S.gStep===3){S.gStep=4;S.grindOn=1;beep(680,.15);return say('3К634: Абразивный круг раскручен! Подведите резец к кругу.');}
+  }
+  if(a==='grind_rest'&&S.gStep===4&&S.grindOn){
+    S.gStep=5;beep(880,.22);workT=3.4;busy=true;tween(3.4,k=>{const a=Math.min(1,k/.2,(1-k)/.2);grindTool.position.z=.285-.031*a;contact=a>.98;tipM.emissive.set(contact?0xff6a00:0)},()=>{busy=contact=false;tipM.color.set(0xfff0c8);tipM.roughness=.12});
+    return say('3К634: Резец заточен! Охладите его в водяном лотке на тумбе.');
+  }
+  if(a==='grind_cool'&&S.gStep===5){S.gStep=6;tipM.emissive.set(0);beep(420,.18);return say('3К634: Резец охлаждён (шипение пара)! Нажмите красную кнопку «Стоп».');}
+  if(a==='grind_stop'&&S.gStep===6){S.gStep=7;S.grindOn=0;beep(300,.15);return say('3К634: Точило остановлено. Заточка завершена!');}
+  say('Выполните текущий этап на этом станке.');
+}
+
+function act(a){
+  if(busy)return;
+  if(a.startsWith('drill_')||a.startsWith('mill_')||a.startsWith('grind_'))return actExtra(a);
+  if(a!=='restart')activeSt=0;
+  if(a==='restart'){if(step===12)reset();return}
+  if(alarm){alarm=false;return show()}
+  beep(320,.05);
+  if(a==='stop'){
+    if(!on)return say('Шпиндель уже остановлен.');
+    on=cutting=false;coolantJet.visible=false;
+    if(step===11&&cut<1){step=9;return say('Точение прервано. Нажмите «Пуск» и снова поверните маховик.')}
+    if(step===11&&cut>=1&&subStage===0){subStage=1;return say('Станок остановлен! Проведите контрольный замер штангенциркулем.')}
+    if(step===10&&cut>=1){step=11;subStage=1;return show()}
+    return say('Аварийный стоп. Для продолжения нажмите «Пуск».');
+  }
+  if(a==='tz_j0'||a==='tz_j1'||a==='tz_j2'||a==='tz_j3'){
+    jobIdx=Number(a.slice(-1));applyJob();beep(540,.08);return say(`Выбран наряд ${curJob().num} для станка: ${curJob().stName} (${curJob().title}).`);
+  }
+  if(a==='blueprint'){drawTZ();tzCard.visible=true;blueprint.visible=false;beep(520,.1);return say('Выберите станок (вкладки 1–4 сверху бланка) и нажмите «ПРИНЯТЬ НАРЯД В РАБОТУ».');}
+  if(a==='tz_ok'){const j=curJob();tzCard.visible=false;blueprint.visible=true;beep(680,.14);if(step===0)step=1;if(j.st>0){goStation(j.st);return say(`Наряд ${j.num} принят! Сначала наденьте очки на верстаке, затем работайте на ${j.stName}.`);}return say(`Наряд ${j.num} принят! Наденьте защитные очки на верстаке справа.`);}
+  if(a==='insp_ok'){inspectOpen=false;inspectGroup.visible=false;attachToHand(doneShaft,[0,-.03,-.09],[PI/2,0,0]);beep(680,.12);return say('Деталь в руке! Положите её в синий ящик ОТК.');}
+  if(a==='glasses'&&!glasses){
+    busy=true;const targetPos=V();camera.getWorldPosition(targetPos);
+    move(goggles,targetPos,.45,()=>{busy=false;glasses=true;goggles.visible=false;auxGoggles.forEach(g=>g.visible=false);if(step===1)step=2;rim.visible=true;rim.position.set(0,.12,-.16);
+      tween(.35,k=>rim.position.y=.12*(1-k));document.getElementById('goggles-hud').classList.add('on');
+      document.getElementById('fx').style.boxShadow='inset 0 0 90px 20px rgba(8,24,36,.55)';say('Защитные очки надеты.');},.12);return;
+  }
+  if(!glasses&&a!=='blueprint')return violation();
+  if(a==='caliper'){
+    if((step===2||(step===11&&!on&&subStage===1))&&!hasCaliper){hasCaliper=true;attachToHand(caliperTool,[0,-.02,-.06],[0,PI/2,0]);beep(520,.1);return say('Штангенциркуль в руке! Нажмите на заготовку для замера.');}
+    return say('Штангенциркуль в руке — нажмите на вал в патроне.');
+  }
+  if(a==='gear'&&step===3){spindleGear=true;speedLever.rotation.z=.55;step=4;beep(540,.12);return say('Коробка скоростей: 400 об/мин.');}
+  if(a==='tailstock'&&step===4){tailLocked=true;tailQuill.position.x=.38;step=5;beep(580,.12);return say('Пиноль задней бабки подведена.');}
+  if(a==='key'&&step===5){
+    busy=true;const r=key.rotation.z;tween(.9,k=>key.rotation.z=r-k*PI/2);
+    return move(key,V(1,.94,-.68),.9,()=>{busy=false;keyIn=false;step=6;show()},.45);
+  }
+  if(a==='shield'&&step===6){busy=true;return tween(1,k=>shield.rotation.x=-1.7*(1-k),()=>{busy=false;down=true;step=7;say('Защитный экран опущен.')});}
+  if(a==='lamp'&&step===7){lamp=true;lever.rotation.x=-.5;spot.intensity=4;bulb.material.emissiveIntensity=3;beam.visible=true;step=8;return say('Местное освещение включено.');}
+  if(a==='coolant'&&step===8){coolantOn=true;coolantValve.rotation.z=1.2;step=9;beep(620,.12);return say('Кран СОЖ открыт. Запустите шпиндель.');}
+  if(a==='start'){
+    if(keyIn)return violation();
+    if(step!==9)return say('Рано! Выполните текущий шаг.');
+    on=true;startB.position.z=-.79;if(coolantOn)coolantJet.visible=true;
+    step=10;return say('Шпиндель вращается (400 об/мин)! Поверните маховик суппорта.');
+  }
+  if(a==='wheel'&&step===10&&on&&!cutting&&cut<1){cutting=true;step=11;subStage=0;return say('Идёт чистовое точение до Ø36.0 мм...');}
+  if(a==='brush'){if(on)return violation();if(step===11&&subStage===2){hasBrush=true;attachToHand(brushTool,[0,-.02,-.08],[.3,PI/2,0]);subStage=3;return say('Щётка в руке! Нажмите на стружку в корыте.')}return say('Щётка для уборки стружки.');}
+  if(a==='chips'){if(on)return violation();if(step===11&&subStage===3&&hasBrush){busy=true;tween(.9,k=>{brushTool.rotation.y=Math.sin(k*PI*6)*.5;if(k>.6)chips.visible=false},()=>{busy=false;scene.add(brushTool);brushTool.visible=false;brushTool.position.set(1.62,.994,-.42);brushTool.rotation.set(0,0,0);heldItem=null;chipsSwept=true;subStage=4;beep(720,.14);say('Стружка убрана! Снимите вал с патрона.')});return;}if(!hasBrush)return violation();}
+  if(a==='cal_m1'||a==='cal_m05'||a==='cal_p05'){
+    const d=a==='cal_m1'?-1:a==='cal_m05'?-.5:.5;
+    calVal=Math.max(30,Math.min(48,Math.round((calVal+d)*10)/10));
+    drawCal();beep(480,.06);return;
+  }
+  if(a==='cal_ok'){
+    const need=step===2?curJob().d0:curJob().d1;
+    if(Math.abs(calVal-need)>.6){beep(220,.2);return say(`Губки на Ø${calVal.toFixed(1)} мм — установите Ø${need.toFixed(1)} мм!`);}
+    calOpen=false;calCard.visible=false;hasCaliper=false;
+    scene.add(caliperTool);caliperTool.position.set(1.62,.931,-.68);caliperTool.rotation.set(0,0,0);heldItem=null;
+    if(step===2){preMeasured=true;step=3;beep(680,.15);return say(`Замер подтверждён: Ø${curJob().d0.toFixed(1)} мм (припуск ${(curJob().d0-curJob().d1).toFixed(1)} мм).`);}
+    if(step===11&&subStage===1){subStage=2;beep(780,.15);return say(`Контрольный замер подтверждён: Ø${curJob().d1.toFixed(1)} мм! Возьмите щётку.`);}
+  }
+  if(a==='workpiece'){
+    if(hasCaliper&&(step===2||(step===11&&!on&&subStage===1))){
+      calTarget=step===2?curJob().d0:curJob().d1;calVal=Math.max(44,calTarget+4);calOpen=true;calCard.visible=true;drawCal();beep(540,.1);
+      return say(`Сведите губки штангенциркуля до Ø${calTarget.toFixed(1)} мм и нажмите «ЗАМЕР».`);
+    }
+    if(step===11&&!on&&subStage===4){partRemoved=true;raw.visible=false;done.visible=false;subStage=5;inspectOpen=true;inspectGroup.visible=true;inspPart.scale.set(curJob().d1/36,1,curJob().d1/36);beep(650,.14);return say('Осмотрите готовую деталь (покрутите её пальцем), затем нажмите «ВЗЯТЬ И СДАТЬ В ОТК».');}
+  }
+  if(a==='otk'&&step===11&&subStage===5&&partRemoved){scene.add(doneShaft);doneShaft.position.set(2.15,1.073,-1.65);doneShaft.rotation.set(PI/2,0,0);doneShaft.visible=true;heldItem=null;step=12;beep(880,.25);return say('Деталь принята ОТК!');}
+  say('Сейчас требуется другое действие по техпроцессу.');
+}
+function reset(){tzCard.visible=false;blueprint.visible=true;calOpen=false;calCard.visible=false;inspectOpen=false;inspectGroup.visible=false;applyJob();hasCaliper=false;heldItem=null;scene.add(goggles,caliperTool,brushTool,doneShaft);goggles.position.set(.95,.96,-.48);goggles.rotation.set(0,0,0);caliperTool.position.set(1.62,.931,-.68);caliperTool.rotation.set(0,0,0);
+  hole.visible=groove.visible=contact=false;workT=0;millTable.position.set(0,.96,.26);grindRest.position.z=.245;drillQuill.position.y=1.40;drillBit.position.y=1.14;
+  grindTool.position.z=.285;tipM.color.set(0x70757c);tipM.emissive.set(0);tipM.roughness=.55;
+  brushTool.position.set(1.62,.994,-.42);brushTool.rotation.z=0;doneShaft.position.set(2.15,1.073,-1.65);
+  tweens=[];step=errors=cut=w=subStage=0;
+  glasses=down=lamp=on=cutting=busy=alarm=spindleGear=tailLocked=coolantOn=preMeasured=hasBrush=chipsSwept=partRemoved=false;keyIn=true;
+  Object.keys(stState).forEach(k=>stState[k]=0);millTable.position.set(0,.96,.26);grindRest.position.z=.245;drillGuard.rotation.z=.65;grindShield.rotation.x=-.95;
+  goggles.visible=true;auxGoggles.forEach(g=>g.visible=true);rim.visible=false;document.getElementById('goggles-hud').classList.remove('on');document.getElementById('fx').style.boxShadow='';
+  key.position.copy(keyHome);key.rotation.set(0,0,0);shield.rotation.x=-1.7;lever.rotation.x=.5;
+  speedLever.rotation.z=0;tailQuill.position.x=.62;coolantValve.rotation.z=0;coolantJet.visible=false;
+  brushTool.visible=true;chips.visible=true;raw.visible=true;doneShaft.visible=false;
+  spot.intensity=0;bulb.material.emissiveIntensity=0;beam.visible=false;car.position.set(.38,0,-.84);
+  startB.position.z=-.78;setCut(0);say('Начните с изучения наряда-задания на верстаке справа.');
+}
+document.getElementById('restart').onclick=reset;
+document.getElementById('mode-btn').onclick=()=>{
+  examMode=!examMode;
+  document.getElementById('mode-btn').textContent=examMode?'Режим: Экзамен':'Режим: Обучение';
+  show();
+};
+
+const rim=group(0,0,-.16,camera);
+const visorMat=new THREE.MeshPhysicalMaterial({color:0x1e3a4c,transparent:true,opacity:.26,roughness:.08,metalness:.05,side:2,depthTest:false,depthWrite:false});
+const visorLens=mesh(new THREE.CylinderGeometry(.24,.24,.18,32,1,true,-1.15,2.3),visorMat,0,0,.08,rim);
+visorLens.castShadow=visorLens.receiveShadow=false;visorLens.renderOrder=900;
+const visorFrame=new THREE.Mesh(new THREE.RingGeometry(.175,.28,40),new THREE.MeshBasicMaterial({color:0x0b131a,transparent:true,opacity:.55,side:2,depthTest:false,depthWrite:false}));
+visorFrame.position.set(0,0,-.02);visorFrame.renderOrder=901;rim.add(visorFrame);
+const handHolder=group(.24,-.22,-.42,camera);
+let heldItem=null;
+function attachToHand(obj,pos,rot){
+  const parent=renderer.xr.isPresenting?ctr[0]:handHolder;
+  parent.add(obj);obj.position.set(...pos);obj.rotation.set(...rot);obj.visible=true;heldItem=obj;
+}
+
+const hits=[],ghost=new THREE.MeshBasicMaterial({visible:false});
+function hit(a,target,parent,x,y,z,sx,sy,sz){
+  const h=box(sx,sy,sz,ghost,x,y,z,parent);h.userData={a,target};hits.push(h);
+}
+hit('blueprint',blueprint,blueprint,0,.02,0,.28,.08,.34);
+hit('glasses',goggles,goggles,0,0,-.03,.24,.12,.18);
+for(const b of [bDrill,bMill,bGrind]){
+  hit('glasses',b.gg,b.gg,0,0,-.03,.24,.14,.20);
+  hit('blueprint',b.bp,b.bp,0,.02,0,.22,.08,.26);
+}
+hit('caliper',caliperTool,caliperTool,0,.02,0,.32,.10,.16);
+hit('gear',speedLever,scene,-.62,.98,-.82,.32,.28,.28);
+hit('tailstock',tailBox,tailBox,-.06,.02,0,.46,.26,.26);
+hit('key',key,key,0,.09,0,.22,.24,.28);
+hit('shield',shield,shield,0,-.12,.18,.38,.34,.36);
+hit('start',startB,scene,-.59,1.15,-.76,.13,.16,.14);hit('stop',stopB,scene,-.48,1.15,-.76,.13,.16,.14);hit('lamp',toggle,scene,-.37,1.15,-.76,.15,.18,.16);
+hit('coolant',coolantValve,car,-.07,.98,.16,.18,.18,.16);hit('wheel',wCross,wCross,0,0,0,.14,.14,.09);
+hit('wheel',wLong,wLong,0,0,0,.16,.16,.08);
+hit('brush',brushTool,brushTool,0,.02,0,.24,.12,.14);
+hit('chips',chips,scene,.15,.76,-.98,.9,.07,.42);
+hit('workpiece',raw,raw,0,0,0,.34,.12,.12);
+hit('otk',otkBox,otkBox,0,.08,0,.48,.28,.38);
+hit('restart',board,board,0,-.18,.01,.45,.11,.03);
+
+hit('drill_lamp',drillG,drillG,-.28,1.48,.2,.22,.22,.22);
+hit('drill_vise',drillG,drillG,0,.88,.14,.36,.22,.34);
+hit('drill_gear',drillG,drillG,0,1.83,.34,.36,.20,.18);
+hit('drill_guard',drillGuard,drillGuard,0,0,0,.24,.24,.24);
+hit('drill_head',drillHead,drillHead,0,0,0,.52,.44,.66);
+hit('drill_wheel',drillWheel,drillWheel,0,0,0,.28,.28,.20);
+hit('mill_lamp',millG,millG,-.38,1.42,.1,.22,.22,.22);
+hit('mill_vise',millTable,millTable,0,.15,0,.32,.20,.28);
+hit('mill_gear',millG,millG,-.36,1.25,-.21,.22,.22,.32);
+hit('mill_knee',millG,millG,0,.72,.43,.26,.26,.22);
+hit('mill_head',millG,millG,0,1.68,.12,.58,.32,.86);
+hit('mill_wheel',millWheel,millWheel,0,0,0,.28,.28,.20);
+hit('grind_lamp',grindG,grindG,0,1.35,0,.22,.22,.24);
+hit('grind_gap',grindRest,grindRest,0,0,0,.24,.16,.20);
+hit('grind_shield',grindShield,grindShield,0,0,0,.26,.26,.20);
+hit('grind_start',grindG,grindG,-.07,1,.18,.14,.16,.14);
+hit('grind_rest',grindRest,grindRest,0,0,0,.22,.16,.22);
+hit('grind_cool',grindG,grindG,0,.66,.25,.38,.16,.28);
+hit('grind_stop',grindG,grindG,.07,1,.18,.14,.16,.14);
+
+const active=h=>{
+  if(!h.userData.target.visible||(h.userData.a==='restart'&&step!==12))return false;
+  const a=h.userData.a;
+  if(activeSt===1)return a==='glasses'||a==='blueprint'||a.startsWith('drill_');
+  if(activeSt===2)return a==='glasses'||a==='blueprint'||a.startsWith('mill_');
+  if(activeSt===3)return a==='glasses'||a==='blueprint'||a.startsWith('grind_');
+  return !a.startsWith('drill_')&&!a.startsWith('mill_')&&!a.startsWith('grind_');
+};
+
+const ray=new THREE.Raycaster();
+const cast=()=>{
+  if(tzCard.visible)return ray.intersectObjects(hits.filter(h=>h.userData.a.startsWith('tz_')),false)[0]?.object;
+  if(calOpen)return ray.intersectObjects(hits.filter(h=>h.userData.a.startsWith('cal_')),false)[0]?.object;
+  if(inspectOpen)return ray.intersectObjects(hits.filter(h=>h.userData.a==='insp_ok'),false)[0]?.object;
+  return ray.intersectObjects(hits.filter(active),false)[0]?.object;
+};
+let hover=null,down2=null;const mouse=new THREE.Vector2(9,9);
+function fromScreen(e){
+  mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
+  ray.setFromCamera(mouse,camera);
+}
+renderer.domElement.addEventListener('pointerdown',e=>down2=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointermove',fromScreen);
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down2||renderer.xr.isPresenting||Math.hypot(e.clientX-down2[0],e.clientY-down2[1])>8)return;
+  scene.updateMatrixWorld();fromScreen(e);const h=cast();if(h)act(h.userData.a);
+});
+function fromController(c){
+  ray.ray.origin.setFromMatrixPosition(c.matrixWorld);
+  ray.ray.direction.set(0,0,-1).transformDirection(c.matrixWorld);
+}
+const rig=new THREE.Group();scene.add(rig);rig.add(camera);
+renderer.xr.addEventListener('sessionstart',()=>{camera.position.set(0,0,0)});
+renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);view()});
+const factory=new XRControllerModelFactory();
+const ctr=[0,1].map(i=>{
+  const c=renderer.xr.getController(i),grip=renderer.xr.getControllerGrip(i);
+  grip.add(factory.createControllerModel(grip));
+  c.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-2)]),new THREE.LineBasicMaterial({color:0x6ff0ff})));
+  c.addEventListener('selectstart',()=>{fromController(c);const h=cast();if(h)act(h.userData.a)});
+  c.addEventListener('squeezestart',()=>{fromController(c);const p=ray.ray.intersectPlane(new THREE.Plane(V(0,1,0),0),V(0,0,0));
+    if(p&&Math.abs(p.x)<6.5&&Math.abs(p.z)<6.5){const h=renderer.xr.getCamera().position,sx=rig.position.x,sz=rig.position.z,tx=sx+p.x-h.x,tz=sz+p.z-h.z;
+      tween(.18,k=>{rig.position.x=sx+(tx-sx)*k;rig.position.z=sz+(tz-sz)*k});}});
+  rig.add(c,grip);return c;
+});
+
+/* Подсветка: жёлтая — что нужно сейчас, голубая — под лучом */
+const outline=color=>{const o=new THREE.Box3Helper(new THREE.Box3(),color);o.material.transparent=true;o.material.depthTest=false;scene.add(o);return o};
+const over=outline(0x6ff0ff);
+/* Арт-слой: только визуал, в логике не участвует */
+const bumpT=noise('#808080',40000,0,3);bumpT.colorSpace=THREE.NoColorSpace;
+paint.map=noise('#5f766c',2500);paint.bumpMap=bumpT;paint.bumpScale=1.2;
+const brushed=noise('#9a9a9a',500,1800);brushed.colorSpace=THREE.NoColorSpace;
+steel.roughnessMap=brushed;steel.roughness=.45;
+{const g=concT.image.getContext('2d');for(let i=0;i<14;i++){const x=R()*512,y=R()*512,r=8+R()*34,q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,'#1a140c99');q.addColorStop(1,'#1a140c00');g.fillStyle=q;g.fillRect(x-r,y-r,2*r,2*r)}concT.needsUpdate=true}
+function many(geo,m,n,place,p=scene){const im=new THREE.InstancedMesh(geo,m,n),o=new THREE.Object3D();for(let i=0;i<n;i++){o.rotation.set(0,0,0);place(o,i);o.updateMatrix();im.setMatrixAt(i,o.matrix)}im.castShadow=true;p.add(im);return im}
+/* станина, тумбы, ходовой винт */
+for(let i=0;i<7;i++)box(.035,.11,.025,paint,-.55+i*.19,.88,-.845);
+for(const x of [-.52,.55]){box(.4,.045,.46,dark,x,.022,-.98);for(let i=0;i<4;i++)box(.17,.012,.008,steel,x,.46+i*.035,-.755);cyl(.012,.02,shiny,x+.09,.3,-.755,scene,'z')}
+many(new THREE.TorusGeometry(.0125,.0022,6,14),steel,90,(o,i)=>{o.position.set(-.34+i*.0114,.87,-.83);o.rotation.y=PI/2+.12});
+many(new THREE.CylinderGeometry(.008,.008,.01,6),shiny,12,(o,i)=>{o.position.set(-.67+(i%6)*.072,i<6?1.375:.99,-.797);o.rotation.x=PI/2});
+/* маховики, лимбы */
+for(const h of [wCross,wLong]){cyl(.026,.018,shiny,0,0,-.008,h,'z');many(new THREE.BoxGeometry(.002,.007,.002),dark,30,(o,i)=>{const a=i/30*PI*2;o.position.set(Math.cos(a)*.021,Math.sin(a)*.021,.002);o.rotation.z=a-PI/2},h);cyl(.008,.045,dark,0,.055,.028,h,'z');mesh(new THREE.SphereGeometry(.012),dark,0,.055,.052,h)}
+const tw=group(.93,1.18,-.95);const tr=mesh(new THREE.TorusGeometry(.065,.009,10,32),steel,0,0,0,tw);tr.rotation.y=PI/2;box(.012,.13,.014,steel,0,0,0,tw);cyl(.008,.05,dark,.028,.062,0,tw,'x');cyl(.014,.06,shiny,-.03,0,0,tw,'x');
+box(.004,.012,.004,dark,.012,0,0,tip);
+/* резцедержатель и пластина */
+for(const x of [-.03,.03])for(const z of [.07,.13])cyl(.008,.022,shiny,x,1.185,z,car);
+const ins=cyl(.014,.006,mat({color:0xd4a017,metalness:.9,roughness:.25}),0,1.19,-.008,car,'y');ins.geometry=new THREE.CylinderGeometry(.014,.014,.006,3);
+/* очки с панорамной линзой */
+goggles.children.filter(c=>c.material!==ghost).forEach(c=>c.visible=false);
+const arc=(r,h,m,y)=>mesh(new THREE.CylinderGeometry(r,r,h,32,1,true,-1.15,2.3),m,0,y,-.06,goggles);
+arc(.095,.058,gPoly,0);const gf=gBlue.clone();gf.side=2;arc(.097,.009,gf,.033);arc(.097,.009,gf,-.033);
+for(const x of [-.087,.087]){box(.012,.07,.02,gBlue,x,0,-.022,goggles);for(const y of [-.012,.004,.02])box(.014,.004,.012,dark,x,y,-.022,goggles)}
+const band=mesh(new THREE.TorusGeometry(.087,.006,8,32,PI),dark,0,0,-.028,goggles);band.rotation.x=-PI/2;
+/* штангенциркуль, щётка, планшет, ОТК */
+function decal(w,h,px,py,draw,x,y,z,p){const o=mesh(new THREE.PlaneGeometry(w,h),mat({map:canvasTex(px,py,draw),roughness:.5,metalness:.2}),x,y,z,p);o.rotation.x=-PI/2;return o}
+decal(.25,.018,1024,64,g=>{g.fillStyle='#d5d8da';g.fillRect(0,0,1024,64);g.fillStyle='#111';g.font='22px sans-serif';for(let i=0;i<=100;i++){g.fillRect(10+i*10,0,2,i%10?16:28);if(i%10===0)g.fillText(i,i*10+2,54)}},0,.0046,0,caliperTool);
+box(.014,.012,.07,steel,-.04,0,.025,caliperTool);box(.05,.016,.026,steel,-.02,0,0,caliperTool);
+many(new THREE.CylinderGeometry(.0012,.0008,.028,4),mat({color:0x2b1d0e}),90,(o,i)=>o.position.set(.008+(i%15)*.0047,-.055,-.012+Math.floor(i/15)*.0048),brushTool);
+const JOBS=[
+  {id:0,st:0,tab:'1. 16К20',stName:'Токарный 16К20',num:'№14-Т',title:'Вал ступенчатый',matName:'Сталь 45',spec:'Ø40.0 -> Ø36.0 ±0.05 мм',sub:'Длина проточки L = 250 мм',d0:40.0,d1:36.0,rpm:400,cool:'подача СОЖ обязательна',rawCol:0x77695c,doneCol:0xf4f6f8,metal:1,rough:.14},
+  {id:1,st:1,tab:'2. 2Н135',stName:'Сверлильный 2Н135',num:'№08-С',title:'Планка прижимная',matName:'Сталь Ст3',spec:'Отверстие сквозное Ø12.0 мм',sub:'Крепление в машинных тисках',d0:40.0,d1:36.0,rpm:500,cool:'опустить защитный кожух',rawCol:0x77695c,doneCol:0xf4f6f8,metal:1,rough:.14},
+  {id:2,st:2,tab:'3. 6Р82',stName:'Фрезерный 6Р82',num:'№19-Ф',title:'Вал приводной',matName:'Сталь 40Х',spec:'Шпоночный паз 10×5 мм',sub:'Дисковая пазовая фреза',d0:40.0,d1:36.0,rpm:315,cool:'поднять консоль стола',rawCol:0x77695c,doneCol:0xf4f6f8,metal:1,rough:.14},
+  {id:3,st:3,tab:'4. 3К634',stName:'Заточной 3К634',num:'№03-З',title:'Резец проходной упорный',matName:'Твёрдый сплав Т15К6',spec:'Заточка главной реж. кромки',sub:'Зазор подручника <= 2.0 мм',d0:40.0,d1:36.0,rpm:2800,cool:'охлаждать в водяном лотке',rawCol:0x77695c,doneCol:0xf4f6f8,metal:1,rough:.14}
+];
+let jobIdx=0;
+const curJob=()=>JOBS[jobIdx];
+const tzC=document.createElement('canvas');tzC.width=512;tzC.height=520;
+const tzCtx=tzC.getContext('2d'),tzTex=new THREE.CanvasTexture(tzC);tzTex.colorSpace=THREE.SRGBColorSpace;
+function drawTZ(){
+  const g=tzCtx,W=512,H=520,j=curJob();
+  g.fillStyle='#f8fafc';g.fillRect(0,0,W,H);g.strokeStyle='#0f172a';g.lineWidth=4;g.strokeRect(16,16,W-32,H-32);
+  g.fillStyle='#1e3a8a';g.fillRect(16,16,W-32,56);g.fillStyle='#fff';g.font='bold 21px sans-serif';g.textAlign='center';
+  g.fillText(`НАРЯД ${j.num} • ${j.stName.toUpperCase()}`,W/2,51);
+  JOBS.forEach((jb,i)=>{g.fillStyle=i===jobIdx?'#2563eb':'#cbd5e1';g.fillRect(26+i*116,82,110,36);g.fillStyle=i===jobIdx?'#fff':'#0f172a';g.font='bold 15px sans-serif';g.fillText(jb.tab,81+i*116,105);});
+  g.textAlign='left';g.fillStyle='#0f172a';g.font='bold 19px sans-serif';
+  g.fillText(`Деталь: ${j.title} (${j.matName})`,34,148);
+  g.strokeStyle='#1e3a8a';g.lineWidth=3;g.strokeRect(95,168,320,74);
+  g.setLineDash([14,8]);g.beginPath();g.moveTo(65,205);g.lineTo(445,205);g.stroke();g.setLineDash([]);
+  g.font='bold 18px sans-serif';g.fillStyle='#b91c1c';g.fillText(j.spec,115,198);
+  g.fillStyle='#0f172a';g.fillText(j.sub,115,230);
+  g.font='18px sans-serif';
+  g.fillText(`1. Станок: ${j.stName}`,34,276);
+  g.fillText(`2. Обороты: n = ${j.rpm} об/мин`,34,308);
+  g.fillText(`3. Требование: ${j.cool}`,34,340);
+  g.fillText('4. ТБ: надеть защитные очки на верстаке!',34,372);
+  g.fillStyle='#16a34a';g.fillRect(65,428,382,58);g.fillStyle='#fff';g.font='bold 21px sans-serif';g.textAlign='center';
+  g.fillText('ПРИНЯТЬ НАРЯД В РАБОТУ',W/2,464);g.textAlign='left';
+  tzTex.needsUpdate=true;
+}
+drawTZ();
+const bpPaper=mesh(new THREE.PlaneGeometry(.2,.26),new THREE.MeshBasicMaterial({map:tzTex}),0,.0045,0,blueprint);bpPaper.rotation.x=-PI/2;
+const tzCard=mesh(new THREE.PlaneGeometry(.34,.36),new THREE.MeshBasicMaterial({map:tzTex,depthTest:false}),0,-.02,-.42,camera);
+tzCard.renderOrder=950;tzCard.visible=false;
+hit('tz_j0',tzCard,tzCard,-.115,.108,.01,.072,.036,.04);
+hit('tz_j1',tzCard,tzCard,-.038,.108,.01,.072,.036,.04);
+hit('tz_j2',tzCard,tzCard,.038,.108,.01,.072,.036,.04);
+hit('tz_j3',tzCard,tzCard,.115,.108,.01,.072,.036,.04);
+hit('tz_ok',tzCard,tzCard,0,-.135,.01,.28,.07,.04);
+let calOpen=false,calVal=44.0,calTarget=40.0;
+const calC=document.createElement('canvas');calC.width=512;calC.height=360;
+const calCtx=calC.getContext('2d'),calTex=new THREE.CanvasTexture(calC);calTex.colorSpace=THREE.SRGBColorSpace;
+const calCard=mesh(new THREE.PlaneGeometry(.38,.27),new THREE.MeshBasicMaterial({map:calTex,depthTest:false}),0,-.01,-.40,camera);
+calCard.renderOrder=955;calCard.visible=false;
+function drawCal(){
+  const g=calCtx,W=512,H=360;
+  g.fillStyle='#0f172a';g.fillRect(0,0,W,H);g.strokeStyle='#38bdf8';g.lineWidth=4;g.strokeRect(8,8,W-16,H-16);
+  g.fillStyle='#f8fafc';g.font='bold 22px sans-serif';g.textAlign='center';
+  g.fillText('ЗАМЕР ШТАНГЕНЦИРКУЛЕМ ШЦ-1',W/2,40);
+  g.fillStyle='#94a3b8';g.fillRect(60,115,392,28);g.fillStyle='#cbd5e1';g.fillRect(85,85,22,115);
+  const pxTarget=(calTarget-28)*8, pxCur=(calVal-28)*8;
+  g.fillStyle='#d97706';g.fillRect(107,148,pxTarget,46);
+  const gx=107+pxCur;
+  g.fillStyle='#38bdf8';g.fillRect(gx,82,26,118);g.fillStyle='#0284c7';g.fillRect(gx,108,82,42);
+  g.fillStyle='#0f172a';g.font='12px sans-serif';
+  for(let mm=30;mm<=50;mm++){const x=107+(mm-28)*8;g.fillRect(x,115,1.5,mm%5===0?14:8);if(mm%5===0)g.fillText(mm,x,141);}
+  g.fillStyle='#1e293b';g.fillRect(156,210,200,44);g.fillStyle='#fbbf24';g.font='bold 26px monospace';
+  g.fillText(`Ø ${calVal.toFixed(1)} мм`,W/2,240);
+  const btns=[['-1.0',36,'#334155'],['-0.5',138,'#334155'],['+0.5',240,'#334155'],['ЗАМЕР',342,'#16a34a']];
+  for(const [t,bx,col] of btns){g.fillStyle=col;g.fillRect(bx,274,94,58);g.fillStyle='#fff';g.font='bold 20px sans-serif';g.fillText(t,bx+47,310);}
+  calTex.needsUpdate=true;
+}
+hit('cal_m1',calCard,calCard,-.129,-.093,.01,.072,.048,.04);
+hit('cal_m05',calCard,calCard,-.053,-.093,.01,.072,.048,.04);
+hit('cal_p05',calCard,calCard,.023,-.093,.01,.072,.048,.04);
+hit('cal_ok',calCard,calCard,.102,-.093,.01,.085,.055,.04);
+const doneMat=mat({color:0xf4f6f8,roughness:.14,metalness:1});
+done.material=doneMat;doneShaft.material=doneMat;
+function applyJob(){
+  const j=curJob();
+  rough.color.setHex(j.rawCol);doneMat.color.setHex(j.doneCol);
+  doneMat.metalness=j.metal;doneMat.roughness=j.rough;chips.material.color.setHex(j.doneCol);
+  raw.scale.x=raw.scale.z=j.d0/40;done.scale.x=done.scale.z=j.d1/36;
+  drawTZ();
+}
+// 3D-осмотр готовой детали в руках с вращением пальцем/мышкой
+let inspectOpen=false,inspDrag=null;
+const inspectGroup=group(0,-.02,-.42,camera);inspectGroup.visible=false;
+const inspPart=mesh(new THREE.CylinderGeometry(.042,.042,.26,32),doneMat,0,.02,0,inspectGroup);
+inspPart.rotation.set(.35,0,PI/2-.25);inspPart.renderOrder=960;
+const inspBtn=mesh(new THREE.PlaneGeometry(.28,.065),new THREE.MeshBasicMaterial({map:canvasTex(360,84,(g,W,H)=>{
+  g.fillStyle='#16a34a';g.fillRect(0,0,W,H);g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(4,4,W-8,H-8);
+  g.fillStyle='#fff';g.font='bold 24px sans-serif';g.textAlign='center';g.fillText('ВЗЯТЬ И СДАТЬ В ОТК',W/2,50);
+}),depthTest:false}),0,-.14,0,inspectGroup);
+inspBtn.renderOrder=961;
+hit('insp_ok',inspBtn,inspBtn,0,0,.01,.28,.07,.04);
+renderer.domElement.addEventListener('pointerdown',e=>{if(inspectOpen)inspDrag=[e.clientX,e.clientY,inspPart.rotation.y,inspPart.rotation.x]});
+addEventListener('pointermove',e=>{if(!inspectOpen||!inspDrag)return;inspPart.rotation.y=inspDrag[2]+(e.clientX-inspDrag[0])*.015;inspPart.rotation.x=inspDrag[3]+(e.clientY-inspDrag[1])*.015});
+addEventListener('pointerup',()=>inspDrag=null);
+label('ОТК',.16,.07,0,0,.153,otkBox,'#ffffff');
+/* цех */
+const frameM=mat({color:0x3a434a,metalness:.6,roughness:.45}),sky=new THREE.MeshBasicMaterial({color:0xcfe4f5});
+for(const side of [-1,1])for(const z of [-1.5,.2,1.9]){const g=group(side*6.98,2.15,z);g.rotation.y=-side*PI/2;mesh(new THREE.PlaneGeometry(1.1,1),sky,0,0,0,g);for(const x of [-.55,0,.55])box(.05,1.05,.06,frameM,x,0,0,g);for(const y of [-.5,0,.5])box(1.15,.05,.06,frameM,0,y,0,g);box(1.25,.06,.14,wall,0,-.55,.02,g)}
+for(const x of [-6.85,6.85])for(const z of [-2.45,-.65,1.05,2.75]){box(.2,3.4,.2,frameM,x,1.7,z);box(.3,.06,.3,dark,x,.03,z)}
+for(const y of [3.05,3.25])box(13.9,.03,.34,mat({color:0xeab308,roughness:.45}),0,y,-.6);
+for(const x of [-1.2,1.2])box(.04,.12,.04,dark,x,2.977,-.74);
+box(.3,.16,.3,dark,-1.1,2.98,-.6);cyl(.006,.5,steel,-1.1,2.66,-.6);mesh(new THREE.TorusGeometry(.05,.012,8,20,PI*1.5),red,-1.1,2.36,-.6);
+label('ТЕХНИКА БЕЗОПАСНОСТИ\n1. Надень очки\n2. Вынь ключ из патрона\n3. Опусти экран\n4. Стружку убирай щёткой',.9,.65,1.75,1.75,-6.99,scene,'#f5f2e8');
+/* табло ниже, чтобы читалось без запрокидывания головы */
+board.position.set(.55,1.88,-1.25);
+const tip2=document.getElementById('tip'),NAMES={drill_guard:'2Н135: кожух сверла',drill_head:'2Н135: пуск шпинделя',drill_wheel:'2Н135: штурвал подачи',mill_head:'6Р82: пуск фрезы',mill_wheel:'6Р82: маховик стола',grind_shield:'3К634: экран круга',grind_body:'3К634: пуск точила',grind_rest:'3К634: подручник с резцом',blueprint:'Наряд-задание (взять в руки)',tz_j0:'Наряд 1: Сталь 45',tz_j1:'Наряд 2: Латунь',tz_j2:'Наряд 3: Дерево',tz_ok:'Подтвердить ознакомление с ТЗ',insp_ok:'Взять деталь для сдачи в ОТК',glasses:'Защитные очки',caliper:'Штангенциркуль ШЦ-1',cal_m1:'Свести губки (-1.0 мм)',cal_m05:'Свести губки (-0.5 мм)',cal_p05:'Развести губки (+0.5 мм)',cal_ok:'Зафиксировать размер',gear:'Коробка скоростей',tailstock:'Задняя бабка',key:'Ключ патрона',shield:'Защитный экран',start:'Пуск',stop:'Стоп',lamp:'Местный свет',coolant:'Кран СОЖ',wheel:'Маховик суппорта',brush:'Щётка-смётка',chips:'Стружка',workpiece:'Заготовка',otk:'Ящик ОТК',restart:'Начать заново'};
+
+
+const guideBox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0x38bdf8,depthTest:false}));
+guideBox.renderOrder=999;scene.add(guideBox);
+const STEP_ACTS=['blueprint','glasses','caliper','gear','tailstock','key','shield','lamp','coolant','start','wheel','stop'];
+function updateGuide(t){
+  if(examMode||(activeSt===0&&step>=12)){guideBox.visible=false;return;}
+  let targetAct=tzCard.visible?'tz_ok':inspectOpen?'insp_ok':calOpen?(Math.abs(calVal-calTarget)<=.1?'cal_ok':'cal_m1'):STEP_ACTS[step];
+  if(hasCaliper&&(step===2||(step===11&&subStage===1)))targetAct='workpiece';else if(step===11)targetAct=['stop','caliper','brush','chips','workpiece','otk'][subStage];
+  if(activeSt>0){const cfg=AUX_CFG[activeSt],cur=stState[cfg.key]||0;targetAct=cur<cfg.acts.length?cfg.acts[cur]:null;}
+  const h=hits.find(x=>x.userData.a===targetAct);
+  if(!h||tzCard.visible||calOpen||inspectOpen){guideBox.visible=false;return;}
+  if(h&&h.updateWorldMatrix)h.updateWorldMatrix(true,false);
+  const b3=new THREE.Box3().setFromObject(h);
+  const sz=b3.getSize(new THREE.Vector3()),ct=b3.getCenter(new THREE.Vector3());
+  const pulse=1+Math.sin(t*5)*.08;
+  guideBox.position.copy(ct);guideBox.scale.set(sz.x*pulse+.03,sz.y*pulse+.03,sz.z*pulse+.03);
+  guideBox.visible=true;
+}
+
+/* Анимации обработки: всё создаётся один раз */
+millTable.attach(millWheel);millTable.attach(millShaft);
+const holeM=new THREE.MeshBasicMaterial({color:0x050505});
+const hole=mesh(new THREE.CircleGeometry(.014,24),holeM,0,.9662,.16,drillG);hole.rotation.x=-PI/2;
+box(.004,.17,.026,dark,0,0,0,drillBit);
+const groove=box(.16,.002,.018,holeM,0,.181,0,millTable);
+const tipM=mat({color:0x70757c,metalness:1,roughness:.55}),grindTool=group(-.32,.958,.285,grindG);
+box(.022,.018,.085,rough,0,0,.0075,grindTool);box(.022,.018,.015,tipM,0,0,-.0425,grindTool);
+let contact=false;
+function fx(color,size){const n=60,a=new Float32Array(n*3).fill(-9),v=new Float32Array(n*3),l=new Float32Array(n),g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(a,3));const pts=new THREE.Points(g,new THREE.PointsMaterial({color,size,transparent:true,opacity:.75}));pts.frustumCulled=false;scene.add(pts);
+  return(dt,on,x,y,z)=>{let k=on?2:0;for(let i=0,j=0;i<n;i++,j+=3){l[i]-=dt;if(l[i]<=0){if(k){k--;l[i]=.2+R()*.3;a[j]=x;a[j+1]=y;a[j+2]=z;v[j]=(R()-.5)*.6;v[j+1]=R()*.6;v[j+2]=(R()-.3)*.5}else a[j+1]=-9;continue}
+    v[j+1]-=3*dt;a[j]+=v[j]*dt;a[j+1]+=v[j+1]*dt;a[j+2]+=v[j+2]*dt}g.attributes.position.needsUpdate=true}}
+const mist=fx(0xbfe6ff,.012),drillChips=fx(0xd5d9dd,.008),millChips=fx(0xd5d9dd,.008);
+const fill=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xffd21f,transparent:true,opacity:.25,depthTest:false,depthWrite:false}));
+const rim2=new THREE.LineSegments(guideBox.geometry,guideBox.material);rim2.scale.setScalar(1.05);guideBox.add(fill,rim2);guideBox.material.color.set(0xffd21f);
+const clock=new THREE.Clock();
+reset();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05),T=clock.elapsedTime;
+  if(!renderer.xr.isPresenting)controls.update();
+  for(const q of [...tweens]){
+    if(!tweens.includes(q))continue;
+    q.t+=dt;const k=Math.min(q.t/q.d,1);q.fn(k*k*(3-2*k));
+    if(k===1){tweens.splice(tweens.indexOf(q),1);q.end?.()}
+  }
+  w=on?Math.min(14,w+dt*7):Math.max(0,w-dt*5);
+  chuck.rotation.x+=w*dt;
+  workT=Math.max(0,workT-dt);const aux=stState.drillOn||stState.millOn||stState.grindOn,rpm=Math.max(w,aux?9:0),grinding=workT>0&&stState.grindOn;
+  if(mg){mg.gain.value=rpm/14*.07;motor.forEach(o=>o.frequency.value=(30+rpm*5)*o.m)}
+  if(!on&&w===0&&cut>=1&&step===5)next('Шпиндель полностью остановлен.');
+  let emit=false;
+  if(cutting){
+    cut=Math.min(1,cut+dt/5);
+    const approach=Math.min(1,cut/.2), feed=Math.max(0,(cut-.2)/.8);
+    car.position.set(.35-.26*feed+.03*(1-approach),0,-.84-.069*approach);
+    setCut(feed);wCross.rotation.z-=dt*4;wLong.rotation.z-=dt*3;
+    emit=feed>0;
+    
+    if(cut===1){cutting=false;say('Проточка готова: поверхность блестит.')}
+  }
+  if(cg)cg.gain.setTargetAtTime((emit&&cutting)||(workT>0&&aux)?.05+R()*.04:0,ac.currentTime,.05);
+  let spawn=emit?4:0;
+  for(let i=0;i<N;i++){
+    life[i]-=dt;
+    if(life[i]<=0){
+      if(grinding&&contact&&R()<.8){life[i]=.15+R()*.25;sp.set([.32,.958,2.096],i*3);vel[i].set(R()-.5,R()*.6,-.5-R())}
+      else if(spawn){spawn--;life[i]=.2+R()*.4;sp.set([car.position.x,1.19,-.905],i*3);vel[i].set(R()-.3,R()*.9,R()*.7)}
+      else sp[i*3+1]=-9;
+      continue;
+    }
+    vel[i].y-=4*dt;
+    sp[i*3]+=vel[i].x*dt;sp[i*3+1]+=vel[i].y*dt;sp[i*3+2]+=vel[i].z*dt;
+  }
+  sg.attributes.position.needsUpdate=true;
+  scene.updateMatrixWorld();
+  let h=null;
+  if(renderer.xr.isPresenting){for(const c of ctr){fromController(c);h=cast();if(h)break}}
+  else{ray.setFromCamera(mouse,camera);h=cast()}
+  const showH=!!h&&renderer.xr.isPresenting;over.visible=showH;const tn=showH?NAMES[h.userData.a]:'';if(tip2.textContent!==tn)tip2.textContent=tn;if(showH)over.box.setFromObject(h);
+  renderer.domElement.style.cursor=h?'pointer':'grab';
+  if(renderer.xr.isPresenting){const sess=renderer.xr.getSession();if(sess)for(const src of sess.inputSources){const ax=src.gamepad?.axes;if(ax&&ax.length>=4&&(Math.abs(ax[2])>.15||Math.abs(ax[3])>.15)){const fwd=V(0,0,0);renderer.xr.getCamera().getWorldDirection(fwd);fwd.y=0;fwd.normalize();const right=V(-fwd.z,0,fwd.x),spd=1.8*dt;rig.position.x=Math.max(-6.3,Math.min(6.3,rig.position.x+(fwd.x*(-ax[3])+right.x*ax[2])*spd));rig.position.z=Math.max(-3.6,Math.min(6.3,rig.position.z+(fwd.z*(-ax[3])+right.z*ax[2])*spd));}}}
+  if(!renderer.xr.isPresenting && (moveDir.f||moveDir.b||moveDir.l||moveDir.r)){
+    const fwd=V(0,0,0);camera.getWorldDirection(fwd);fwd.y=0;fwd.normalize();
+    const right=V(-fwd.z,0,fwd.x),spd=2.2*dt;
+    const stepV=V(0,0,0).addScaledVector(fwd,(moveDir.f-moveDir.b)*spd).addScaledVector(right,(moveDir.r-moveDir.l)*spd);
+    const nx=Math.max(-6.3,Math.min(6.3,camera.position.x+stepV.x));
+    const nz=Math.max(-3.6,Math.min(6.3,camera.position.z+stepV.z));
+    const actual=V(nx-camera.position.x,0,nz-camera.position.z);
+    camera.position.add(actual);controls.target.add(actual);
+  }
+
+  
+  if(inspectOpen&&!inspDrag)inspPart.rotation.y+=dt*.65;
+  if(stState.drillOn)drillBit.rotation.y+=dt*22;
+  if(stState.millOn)millCutter.rotation.x+=dt*18;
+  if(stState.grindOn){grindWheelL.rotation.x+=dt*28;grindWheelR.rotation.x+=dt*28;}
+
+  mist(dt,cutting&&coolantOn,car.position.x,1.2,-.9);
+  drillChips(dt,workT>0&&stState.drillOn&&hole.visible,-2.9,.97,-.82);
+  millChips(dt,contact&&stState.millOn,3.65,1.145,-.72);
+  updateGuide(clock.elapsedTime);fill.material.opacity=.07+.05*Math.sin(T*5);
+  renderer.render(scene,camera);
+});
+</script></body></html>
