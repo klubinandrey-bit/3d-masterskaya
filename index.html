@@ -57,10 +57,11 @@ function envScene(){const e=new THREE.Scene(),p=(w,h,d,c,x,y,z)=>{const m=new TH
   p(10,6,10,0x8a8f94,0,0,0);for(const x of [-2,2])p(2,.1,1,0xffffff,x,2.8,0).material.side=THREE.FrontSide;return e}
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z), PI=Math.PI, R=Math.random;
+const isMob=/Android|iPhone|iPad/i.test(navigator.userAgent);
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(Math.min(devicePixelRatio, 1.35),2));
 renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;if(isMob){renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;}
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFramebufferScaleFactor(1.25);
@@ -165,7 +166,7 @@ box(14,3.8,.12,wall,0,1.9,-7.06);box(14,3.8,.12,wall,0,1.9,7.06);box(.12,3.8,14,
 label('РАБОТАЙ В ЗАЩИТНЫХ ОЧКАХ!\nУБЕРИ КЛЮЧ ИЗ ПАТРОНА!',1.5,.45,-1.6,1.8,-6.99,scene,'#e8b923');
 scene.add(new THREE.HemisphereLight(0xdfe8ee,0x4a453d,.8));
 const sun=new THREE.DirectionalLight(0xfff4e0,1.1);
-sun.position.set(1,5.75,.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0003;
+sun.position.set(1,5.75,.8);sun.castShadow=true;sun.shadow.mapSize.set(isMob?1024:2048,isMob?1024:2048);sun.shadow.bias=-.0003;
 Object.assign(sun.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:14});scene.add(sun);
 for(const x of [-1.2,1.2]){
   box(.9,.04,.2,new THREE.MeshBasicMaterial({color:0xfffbe8}),x,2.9,-.8);
@@ -181,7 +182,7 @@ for(const x of [-.24,.24])box(.04,.02,.76,shiny,x,.13,0,drillG);
 cyl(.13,1.88,paint,0,1.02,-.18,drillG);
 box(.52,.07,.50,steel,0,.76,.05,drillG);
 for(const x of [-.16,0,.16])box(.02,.015,.46,dark,x,.80,.05,drillG);
-box(.26,.11,.24,dark,0,.85,.05,drillG);box(.26,.08,.04,steel,0,.88,.15,drillG);
+box(.26,.11,.24,dark,0,.85,.05,drillG);const dViseJaw=box(.26,.08,.04,steel,0,.88,.17,drillG);
 cyl(.012,.14,chrome,.18,.86,.18,drillG,'x');
 const drillHead=box(.44,.48,.58,paint,0,1.72,.02,drillG);
 box(.36,.12,.48,dark,0,2.02,-.04,drillG);
@@ -238,7 +239,7 @@ for(let i=0;i<10;i++)cyl(.034,.4,shiny,1.7+i*.19,.454,-4.3,scene,'z');
 
 document.querySelectorAll('#walk-ui .wbtn').forEach(b=>{const d=b.dataset.d;b.addEventListener('pointerdown',e=>{e.stopPropagation();moveDir[d]=1});for(const t of ['pointerup','pointerleave','pointercancel'])b.addEventListener(t,()=>moveDir[d]=0)});
 document.getElementById('home-btn').onclick=()=>goStation(0);
-renderer.xr.addEventListener('sessionstart',()=>{renderer.shadowMap.enabled=true;scene.environmentIntensity=.65;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true})});
+renderer.xr.addEventListener('sessionstart',()=>{renderer.shadowMap.autoUpdate=true;renderer.shadowMap.enabled=true;scene.environmentIntensity=.65;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true})});
 renderer.xr.addEventListener('sessionend',()=>{scene.environmentIntensity=.45});
 /* Станок: тумбы, корыто, станина */
 for(const x of [-.52,.55]){box(.36,.72,.42,paint,x,.36,-.98);box(.26,.5,.01,dark,x,.38,-.765)}
@@ -331,8 +332,11 @@ function makeStationBench(bx,bz,rotY=0){
   mesh(new THREE.CylinderGeometry(.097,.097,.009,24,1,true,-1.15,2.3),gf2,0,-.033,-.06,gg);
   for(const sx of [-.087,.087])box(.012,.07,.02,gBlue,sx,0,-.022,gg);
   const b2=mesh(new THREE.TorusGeometry(.087,.006,8,24,PI),dark,0,0,-.028,gg);b2.rotation.x=-PI/2;
+  bp.position.set(.12,.883,.08);gg.position.set(-.12,.915,.07);
+  const br=group(-.12,.89,-.11,bg);box(.13,.018,.026,wood,0,0,0,br);box(.06,.028,.024,dark,.03,-.018,0,br);
+  const otk=box(.16,.07,.13,mat({color:0x1d4ed8,roughness:.45}),.14,.915,-.10,bg);
   auxGoggles.push(gg);
-  return {bg,bp,gg};
+  return {bg,bp,gg,br,otk};
 }
 const bDrill=makeStationBench(-2.02,-.78,0);
 const bMill=makeStationBench(2.68,-.72,0);
@@ -394,7 +398,14 @@ const doneShaft=cyl(.038,.28,steel,2.15,1.073,-1.65,scene,'z');doneShaft.visible
 /* Детализация 2Н135, 6Р82, 3К634 */
 const ball=(r,m,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,16,10),m,x,y,z,p);
 const lever3=(p,x,y,z)=>{cyl(.009,.09,chrome,x,y,z+.045,p,'z');ball(.02,red,x,y,z+.095,p)};
-const lamp3=(p,x,y,z,dx)=>{box(Math.abs(dx)+.02,.018,.018,dark,x+dx/2,y,z,p);cyl(.025,.07,paint,x+dx,y-.04,z,p,'y',.055);ball(.02,new THREE.MeshBasicMaterial({color:0xfff1c0}),x+dx,y-.075,z,p)};
+const auxLights=[];
+const lamp3=(p,x,y,z,dx)=>{
+  box(Math.abs(dx)+.02,.018,.018,dark,x+dx/2,y,z,p);cyl(.025,.07,paint,x+dx,y-.04,z,p,'y',.055);
+  const blb=ball(.02,mat({color:0x555555,emissive:0xffdf90,emissiveIntensity:0}),x+dx,y-.075,z,p);
+  const pt=new THREE.PointLight(0xffd995,0,1.8);pt.position.set(x+dx,y-.12,z);p.add(pt);
+  const bm=mesh(new THREE.ConeGeometry(.18,.38,24,1,true),new THREE.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.11,depthWrite:false,side:2,blending:THREE.AdditiveBlending}),x+dx,y-.26,z,p);
+  bm.castShadow=false;bm.visible=false;auxLights.push({blb,pt,bm});
+};
 const swarf=(p,x,y,z,sx,sz)=>many(new THREE.TorusGeometry(.009,.0018,4,8,4.5),shiny,60,o=>{o.position.set(x+(R()-.5)*sx,y,z+(R()-.5)*sz);o.rotation.set(PI/2+R()*.3,0,R()*6)},p);
 const wheelParts=(w,r)=>{for(let a=0;a<3;a++)box(.008,r*2,.008,chrome,0,0,0,w).rotation.x=a*PI/3;ball(.016,dark,.02,r,0,w)};
 for(const[x,z,w,d] of [[-2.9,-.9,1.3,1.4],[3.65,-.8,1.7,1.5],[0,2.3,1.4,1.1]])for(const k of [-1,1]){box(w,.004,.05,mat({color:0xeab308}),x,.002,z+k*d/2);box(.05,.004,d,mat({color:0xeab308}),x+k*w/2,.002,z)}
@@ -407,7 +418,7 @@ label('2Н135\nØ max 35 мм',.2,.09,0,1.66,.312,drillG);
 for(const x of [-.09,.09])box(.04,.05,.18,steel,x,.93,.05,drillG);
 box(.13,.06,.1,rough,0,.935,.14,drillG);cyl(.012,.1,chrome,0,.85,.21,drillG,'z');cyl(.007,.11,chrome,0,.85,.255,drillG,'x');
 for(let i=0;i<6;i++){const a=i*PI/3;ball(.014,dark,0,Math.cos(a)*.11,Math.sin(a)*.11,drillWheel)}
-lamp3(drillG,-.22,1.52,.2,-.09);swarf(drillG,0,.798,.2,.44,.14);
+lamp3(drillG,-.22,1.52,.2,-.09);const dSwarf=swarf(drillG,0,.798,.2,.44,.14);
 /* 6Р82 */
 cyl(.045,.38,chrome,0,.34,.22,millG);cyl(.075,.04,dark,0,.18,.22,millG);
 for(const x of [-.2,.2])box(.05,1.1,.03,steel,x,.95,.19,millG);
@@ -417,20 +428,20 @@ for(const z of [-.3,-.12]){cyl(.012,.07,chrome,-.35,1.25,z,millG,'x');ball(.024,
 label('6Р82',.22,.09,0,1.43,.181,millG);
 const knee=group(0,.72,.43,millG);mesh(new THREE.TorusGeometry(.09,.01,8,28),chrome,0,0,0,knee);for(let a=0;a<3;a++)box(.18,.009,.009,chrome,0,0,0,knee).rotation.z=a*PI/3;cyl(.014,.05,chrome,0,0,-.012,knee,'z');ball(.016,dark,.09,0,.018,knee);
 wheelParts(millWheel,.085);
-box(.16,.04,.1,rough,0,.16,0,millTable);for(const z of [-.075,.075])box(.2,.05,.03,steel,0,.16,z,millTable);
+box(.16,.04,.1,rough,0,.16,0,millTable);const mViseJaw1=box(.2,.05,.03,steel,0,.16,-.09,millTable),mViseJaw2=box(.2,.05,.03,steel,0,.16,.09,millTable);
 for(let i=0;i<24;i++){const a=i*PI/12;box(.034,.012,.014,shiny,0,Math.cos(a)*.1,Math.sin(a)*.1,millCutter).rotation.x=a}
 for(const x of [-.14,.14])cyl(.035,.09,steel,x,1.246,.26,millG,'x');
-lamp3(millG,-.31,1.45,.1,-.1);swarf(millTable,.33,.042,0,.3,.22);
+lamp3(millG,-.31,1.45,.1,-.1);const mSwarf=swarf(millTable,.33,.042,0,.3,.22);
 /* 3К634 */
 box(.05,.03,.11,dark,-.32,.915,.2,grindG);
 box(.14,.018,.08,steel,.32,.94,.245,grindG);box(.05,.03,.11,dark,.32,.915,.2,grindG);
 
 const sh2=group(.32,1.22,.14,grindG);sh2.rotation.x=-.95;box(.18,.18,.012,stGlass,0,0,0,sh2);
 for(const x of [-.32,.32])box(.025,.07,.025,dark,x,1.19,.08,grindG);
-cyl(.045,.08,steel,0,.675,.27,grindG);
+cyl(.045,.08,steel,0,.675,.27,grindG);const gSwarf=swarf(grindG,0,.636,.24,.32,.18);
 label('3К634',.2,.08,0,.78,.192,grindG);
-for(const[x,m] of [[-.07,green],[.07,red]])cyl(.025,.025,m,x,1,.17,grindG,'z');
-box(.02,.26,.02,dark,0,1.26,-.08,grindG);box(.02,.02,.14,dark,0,1.38,-.02,grindG);ball(.035,paint,0,1.37,.06,grindG);
+const gBtnStart=cyl(.025,.025,green,-.07,1,.17,grindG,'z'),gBtnStop=cyl(.025,.025,red,.07,1,.17,grindG,'z');
+box(.02,.26,.02,dark,0,1.26,-.08,grindG);box(.02,.02,.14,dark,0,1.38,-.02,grindG);lamp3(grindG,0,1.38,-.02,.08);
 for(const x of [-.24,.24])for(const z of [-.21,.21])cyl(.018,.016,chrome,x,.088,z,grindG);
 /* Шкафчики СИЗ и второй стеллаж */
 for(let i=0;i<4;i++){const x=-4.6+i*.6;box(.48,1.62,.012,mat({color:0x475569,roughness:.4,metalness:.5}),x,.9,-4.069);box(.02,.14,.025,chrome,x+.17,.95,-4.05);for(let k=0;k<4;k++)box(.26,.012,.008,dark,x,1.5+k*.04,-4.06)}
@@ -508,18 +519,26 @@ function move(o,to,d,end,arc=.2){
   tween(d,k=>{o.position.lerpVectors(from,to,k);o.position.y+=Math.sin(k*PI)*arc},end);
 }
 const AUX_CFG=[null,
-  {name:"Сверлильный 2Н135",key:"dStep",acts:["drill_lamp","drill_vise","drill_gear","drill_guard","drill_head","drill_wheel","drill_head"],
-   steps:["Включите светильник над столом (слева на колонне).","Зажмите заготовку в тисках (рукоятка тисков).","Выберите обороты рычагом на сверлильной бабке.","Опустите защитный кожух сверла.","Нажмите на сверлильную головку для пуска.","Поверните штурвал подачи для сверления Ø12 мм.","Нажмите на головку для остановки шпинделя.","Деталь просверлена! Смена на 2Н135 завершена."]},
-  {name:"Фрезерный 6Р82",key:"mStep",acts:["mill_lamp","mill_vise","mill_gear","mill_knee","mill_head","mill_wheel","mill_head"],
-   steps:["Включите светильник рабочей зоны (слева).","Закрепите заготовку в тисках на столе.","Выберите скорость рычагом коробки подач (слева).","Поднимите консоль стола маховиком.","Нажмите на фрезерную головку для пуска фрезы.","Поверните маховик подачи стола для нарезки паза.","Нажмите на головку для остановки фрезерного станка.","Шпоночный паз готов! Смена на 6Р82 завершена."]},
-  {name:"Заточной 3К634",key:"gStep",acts:["grind_lamp","grind_gap","grind_shield","grind_start","grind_rest","grind_cool","grind_stop"],
-   steps:["Включите светильник над заточным станком.","Выставьте зазор 2 мм: нажмите на подручник.","Опустите защитный экран над кругом.","Нажмите зелёную кнопку «Пуск» на корпусе точила.","Подведите резец по подручнику к кругу для заточки.","Охладите резец в водяном лотке на тумбе.","Нажмите красную кнопку «Стоп» для остановки круга.","Резец заточен и охлаждён! Смена на 3К634 завершена."]}
+  {name:"Сверлильный 2Н135",key:"dStep",acts:["drill_lamp","drill_vise","drill_gear","drill_guard","drill_head","drill_wheel","drill_head","drill_brush","drill_chips","drill_part","drill_otk"],
+   steps:["Включите светильник над столом (слева на колонне).","Зажмите заготовку в тисках (рукоятка тисков).","Выберите обороты рычагом на сверлильной бабке.","Опустите защитный кожух сверла.","Нажмите на сверлильную головку для пуска.","Поверните штурвал подачи для сверления Ø12 мм.","Нажмите на головку для остановки шпинделя.","Возьмите щётку-смётку на верстаке справа.","Сметите стружку со стола сверлильного станка.","Снимите готовую планку из тисков для осмотра.","Положите деталь в синий ящик ОТК на верстаке.","Деталь принята ОТК! Смена на 2Н135 завершена (11/11)."]},
+  {name:"Фрезерный 6Р82",key:"mStep",acts:["mill_lamp","mill_vise","mill_gear","mill_knee","mill_head","mill_wheel","mill_head","mill_brush","mill_chips","mill_part","mill_otk"],
+   steps:["Включите светильник рабочей зоны (слева).","Закрепите заготовку в тисках на столе.","Выберите скорость рычагом коробки подач (слева).","Поднимите консоль стола маховиком.","Нажмите на фрезерную головку для пуска фрезы.","Поверните маховик подачи стола для нарезки паза.","Нажмите на головку для остановки фрезерного станка.","Возьмите щётку-смётку на верстаке слева.","Сметите стружку со стола фрезерного станка.","Снимите вал со шпоночным пазом для осмотра.","Положите деталь в синий ящик ОТК на верстаке.","Деталь принята ОТК! Смена на 6Р82 завершена (11/11)."]},
+  {name:"Заточной 3К634",key:"gStep",acts:["grind_lamp","grind_gap","grind_shield","grind_start","grind_rest","grind_cool","grind_stop","grind_brush","grind_chips","grind_part","grind_otk"],
+   steps:["Включите светильник над заточным станком.","Выставьте зазор 2 мм: нажмите на подручник.","Опустите защитный экран над кругом.","Нажмите зелёную кнопку «Пуск» на корпусе точила.","Подведите резец по подручнику к кругу для заточки.","Охладите резец в водяном лотке на тумбе.","Нажмите красную кнопку «Стоп» для остановки круга.","Возьмите щётку-смётку на верстаке справа.","Сметите абразивную пыль и стружку с тумбы.","Возьмите заточенный резец для 3D-осмотра кромки.","Положите резец в синий ящик ОТК на верстаке.","Резец принят ОТК! Смена на 3К634 завершена (11/11)."]}
 ];
 function showAux(){
+  if(!(stState.auxTz=stState.auxTz||[0,0,0,0])[activeSt]){
+    document.getElementById("txt").innerHTML=`<b>${AUX_CFG[activeSt].name} — Наряд-задание</b><br>${examMode?"Режим ЭКЗАМЕН: изучите техническую документацию участка.":"Возьмите наряд-задание на верстаке рядом со станком."}<br><i>${msg||"Ознакомьтесь с ТЗ перед началом работы."}</i>`;
+    document.getElementById("hud").className=alarm?"bad":"";return;
+  }
+  if(!glasses&&glasses!==true){
+    document.getElementById("txt").innerHTML=`<b>${AUX_CFG[activeSt].name} — Подготовка (ТБ)</b><br>${examMode?"Режим ЭКЗАМЕН: выполните требование ТБ перед работой.":"Наденьте защитные очки (лежат на верстаке рядом со станком)."}<br><i>${msg||"Без очков запуск станка запрещён."}</i>`;
+    document.getElementById("hud").className=alarm?"bad":"";return;
+  }
   const cfg=AUX_CFG[activeSt],cur=stState[cfg.key]||0,tot=cfg.steps.length-1,fin=cur>=tot;
   const head=alarm?"ГРУБОЕ НАРУШЕНИЕ ТБ!":fin?`${cfg.name}: готово (${tot}/${tot})`:`${cfg.name} — Шаг ${cur+1}/${tot}${examMode?" [ЭКЗАМЕН]":""}`;
   const task=examMode&&!fin?"Режим ЭКЗАМЕН: выполните следующий этап по техпроцессу.":cfg.steps[cur];
-  document.getElementById("txt").innerHTML=`<b>${head}</b><br>${task}<br><i>${msg||"Выполняйте операции по техпроцессу участка."}</i>`;
+  document.getElementById("txt").innerHTML=`<b>${fin?"✓ "+head:head}</b><br>${task}<br><i>${fin?"Все операции выполнены. Выберите следующий станок на панели внизу.":(msg||"Выполняйте операции по техпроцессу участка.")}</i>`;
   document.getElementById("hud").className=alarm?"bad":"";
   document.getElementById("restart").style.display="none";
   document.getElementById("hud").style.setProperty("--p",(cur/tot*100)+"%");
@@ -573,6 +592,7 @@ const ST_POS=[
   {p:[0,1.65,1.25],t:[0,1.15,2.3],name:'Заточной 3К634'}
 ];
 function goStation(idx){
+  if(heldItem){heldItem.visible=false;heldItem=null;}
   activeSt=idx;const s=ST_POS[idx];
   camera.position.set(...s.p);lookAtPt(...s.t);controls.update();
   msg="";show();return;
@@ -582,8 +602,8 @@ document.querySelectorAll('#station-bar .wbtn').forEach(b=>b.onclick=()=>goStati
 function actExtra(a){
   if(!glasses)return violation();
   const S=stState;
-  if(a==='drill_lamp'&&S.dStep===0){S.dStep=1;beep(520,.1);return say('2Н135: Местный светильник включён.');}
-  if(a==='drill_vise'&&S.dStep===1){S.dStep=2;beep(560,.12);return say('2Н135: Заготовка жёстко зажата в тисках.');}
+  if(a==='drill_lamp'&&S.dStep===0){S.dStep=1;const L=auxLights[0];L.pt.intensity=isMob?0:2.5;L.blb.material.emissiveIntensity=3;L.bm.visible=true;beep(520,.1);return say('2Н135: Местный светильник включён.');}
+  if(a==='drill_vise'&&S.dStep===1){S.dStep=2;tween(.4,k=>dViseJaw.position.z=.17-k*.02);beep(560,.12);return say('2Н135: Заготовка жёстко зажата в тисках.');}
   if(a==='drill_gear'&&S.dStep===2){S.dStep=3;beep(580,.12);return say('2Н135: Обороты сверла установлены (500 об/мин).');}
   if(a==='drill_guard'&&S.dStep===3){S.dStep=4;drillGuard.rotation.z=0;beep(540,.12);return say('2Н135: Защитный кожух сверла опущен.');}
   if(a==='drill_head'){
@@ -595,10 +615,10 @@ function actExtra(a){
     S.dStep=6;beep(780,.2);workT=2;busy=true;tween(2,k=>{const d=Math.sin(k*PI)*.14;drillQuill.position.y=1.40-d;drillBit.position.y=1.14-d;drillWheel.rotation.x=d*14;if(k>.4)hole.visible=true},()=>busy=false);
     return say('2Н135: Отверстие Ø12 мм просверлено! Остановите шпиндель.');
   }
-  if(a==='mill_lamp'&&S.mStep===0){S.mStep=1;beep(520,.1);return say('6Р82: Светильник рабочей зоны включён.');}
-  if(a==='mill_vise'&&S.mStep===1){S.mStep=2;beep(560,.12);return say('6Р82: Заготовка зажата в тисках на столе.');}
+  if(a==='mill_lamp'&&S.mStep===0){S.mStep=1;const L=auxLights[1];L.pt.intensity=isMob?0:2.5;L.blb.material.emissiveIntensity=3;L.bm.visible=true;beep(520,.1);return say('6Р82: Светильник рабочей зоны включён.');}
+  if(a==='mill_vise'&&S.mStep===1){S.mStep=2;tween(.4,k=>{mViseJaw1.position.z=-.09+k*.025;mViseJaw2.position.z=.09-k*.025});beep(560,.12);return say('6Р82: Заготовка зажата в тисках на столе.');}
   if(a==='mill_gear'&&S.mStep===2){S.mStep=3;beep(580,.12);return say('6Р82: Скорость шпинделя и подачи установлена.');}
-  if(a==='mill_knee'&&S.mStep===3){S.mStep=4;tween(.6,k=>millTable.position.y=.96+k*.04);beep(600,.14);return say('6Р82: Консоль стола поднята на рабочую высоту.');}
+  if(a==='mill_knee'&&S.mStep===3){S.mStep=4;tween(.6,k=>{millTable.position.y=.96+k*.04;knee.rotation.z=k*12});beep(600,.14);return say('6Р82: Консоль стола поднята на рабочую высоту.');}
   if(a==='mill_head'){
     if(S.mStep===4){S.mStep=5;S.millOn=1;beep(600,.15);return say('6Р82: Фреза вращается! Поверните маховик подачи стола.');}
     if(S.mStep===6){S.mStep=7;S.millOn=0;beep(300,.15);return say('6Р82: Фрезерный станок остановлен. Деталь готова!');}
@@ -608,26 +628,38 @@ function actExtra(a){
       contact=k>.2&&k<.8&&Math.abs(x)<.085;if(k>.2){const f=k<.8?Math.max(0,Math.min(1,(x+.08)/.16)):1;groove.visible=f>0;groove.scale.x=Math.max(f,.01);groove.position.x=.08-.08*f}},()=>{busy=contact=false});
     return say('6Р82: Шпоночный паз отфрезерован! Остановите станок.');
   }
-  if(a==='grind_lamp'&&S.gStep===0){S.gStep=1;beep(520,.1);return say('3К634: Светильник над кругом включён.');}
+  if(a==='grind_lamp'&&S.gStep===0){S.gStep=1;const L=auxLights[2];L.pt.intensity=isMob?0:2.5;L.blb.material.emissiveIntensity=3;L.bm.visible=true;beep(520,.1);return say('3К634: Светильник над кругом включён.');}
   if(a==='grind_gap'&&S.gStep===1){S.gStep=2;tween(.4,k=>grindRest.position.z=.245-k*.015);beep(560,.12);return say('3К634: Зазор подручника 2 мм выставлен.');}
   if(a==='grind_shield'&&S.gStep===2){S.gStep=3;grindShield.rotation.x=0;beep(540,.12);return say('3К634: Защитный экран круга опущен.');}
   if(a==='grind_start'){
     if(S.gStep<3)return violation();
-    if(S.gStep===3){S.gStep=4;S.grindOn=1;beep(680,.15);return say('3К634: Абразивный круг раскручен! Подведите резец к кругу.');}
+    if(S.gStep===3){S.gStep=4;S.grindOn=1;gBtnStart.position.z=.162;gBtnStop.position.z=.17;beep(680,.15);return say('3К634: Абразивный круг раскручен! Подведите резец к кругу.');}
   }
   if(a==='grind_rest'&&S.gStep===4&&S.grindOn){
     S.gStep=5;beep(880,.22);workT=3.4;busy=true;tween(3.4,k=>{const a=Math.min(1,k/.2,(1-k)/.2);grindTool.position.z=.285-.031*a;contact=a>.98;tipM.emissive.set(contact?0xff6a00:0)},()=>{busy=contact=false;tipM.color.set(0xfff0c8);tipM.roughness=.12});
     return say('3К634: Резец заточен! Охладите его в водяном лотке на тумбе.');
   }
   if(a==='grind_cool'&&S.gStep===5){S.gStep=6;tipM.emissive.set(0);beep(420,.18);return say('3К634: Резец охлаждён (шипение пара)! Нажмите красную кнопку «Стоп».');}
-  if(a==='grind_stop'&&S.gStep===6){S.gStep=7;S.grindOn=0;beep(300,.15);return say('3К634: Точило остановлено. Заточка завершена!');}
+  if(a==='grind_stop'&&S.gStep===6){S.gStep=7;S.grindOn=0;gBtnStart.position.z=.17;gBtnStop.position.z=.162;beep(300,.15);return say('3К634: Точило остановлено! Возьмите щётку на верстаке.');}
+  if(a==='drill_brush'&&S.dStep===7){S.dStep=8;attachToHand(bDrill.br,[0,-.02,-.08],[.3,PI/2,0]);beep(520,.1);return say('2Н135: Щётка в руке! Сметите стружку со стола.');}
+  if(a==='drill_chips'&&S.dStep===8){busy=true;tween(.7,k=>{bDrill.br.rotation.y=Math.sin(k*PI*6)*.5;if(k>.5)dSwarf.visible=false},()=>{busy=false;S.dStep=9;bDrill.bg.add(bDrill.br);bDrill.br.position.set(-.12,.89,-.11);bDrill.br.rotation.set(0,0,0);heldItem=null;beep(700,.14);say('2Н135: Стружка убрана! Снимите готовую планку из тисков.')});return;}
+  if(a==='drill_part'&&S.dStep===9){S.dStep=10;hole.visible=false;setInspKind(1);inspPart.scale.set(1,1,1);inspectOpen=true;inspectGroup.visible=true;beep(650,.14);return say('Осмотрите деталь с отверстием Ø12 мм (покрутите пальцем), затем нажмите «ВЗЯТЬ И СДАТЬ В ОТК».');}
+  if(a==='drill_otk'&&S.dStep===10){S.dStep=11;if(heldItem){heldItem.visible=false;inspectGroup.add(heldItem);heldItem=null;}beep(880,.25);return say('Деталь принята ОТК! Участок завершён.');}
+  if(a==='mill_brush'&&S.mStep===7){S.mStep=8;attachToHand(bMill.br,[0,-.02,-.08],[.3,PI/2,0]);beep(520,.1);return say('6Р82: Щётка в руке! Сметите стружку со стола.');}
+  if(a==='mill_chips'&&S.mStep===8){busy=true;tween(.7,k=>{bMill.br.rotation.y=Math.sin(k*PI*6)*.5;if(k>.5)mSwarf.visible=false},()=>{busy=false;S.mStep=9;bMill.bg.add(bMill.br);bMill.br.position.set(-.12,.89,-.11);bMill.br.rotation.set(0,0,0);heldItem=null;beep(700,.14);say('6Р82: Стружка убрана! Снимите вал со шпоночным пазом.')});return;}
+  if(a==='mill_part'&&S.mStep===9){S.mStep=10;groove.visible=false;setInspKind(2);inspPart.scale.set(1,1,1);inspectOpen=true;inspectGroup.visible=true;beep(650,.14);return say('Осмотрите вал со шпоночным пазом (покрутите пальцем), затем нажмите «ВЗЯТЬ И СДАТЬ В ОТК».');}
+  if(a==='mill_otk'&&S.mStep===10){S.mStep=11;if(heldItem){heldItem.visible=false;inspectGroup.add(heldItem);heldItem=null;}beep(880,.25);return say('Деталь принята ОТК! Участок завершён.');}
+  if(a==='grind_brush'&&S.gStep===7){S.gStep=8;attachToHand(bGrind.br,[0,-.02,-.08],[.3,PI/2,0]);beep(520,.1);return say('3К634: Щётка в руке! Сметите абразивную пыль с тумбы.');}
+  if(a==='grind_chips'&&S.gStep===8){busy=true;tween(.7,k=>{bGrind.br.rotation.y=Math.sin(k*PI*6)*.5;if(k>.5)gSwarf.visible=false},()=>{busy=false;S.gStep=9;bGrind.bg.add(bGrind.br);bGrind.br.position.set(-.12,.89,-.11);bGrind.br.rotation.set(0,0,0);heldItem=null;beep(700,.14);say('3К634: Тумба очищена! Возьмите заточенный резец для осмотра.')});return;}
+  if(a==='grind_part'&&S.gStep===9){S.gStep=10;setInspKind(3);inspPart.scale.set(1,1,1);inspectOpen=true;inspectGroup.visible=true;beep(650,.14);return say('Осмотрите заточенную кромку резца (покрутите пальцем), затем нажмите «ВЗЯТЬ И СДАТЬ В ОТК».');}
+  if(a==='grind_otk'&&S.gStep===10){S.gStep=11;if(heldItem){heldItem.visible=false;inspectGroup.add(heldItem);heldItem=null;}beep(880,.25);return say('Деталь принята ОТК! Участок завершён.');}
   say('Выполните текущий этап на этом станке.');
 }
 
 function act(a){
   if(busy)return;
   if(a.startsWith('drill_')||a.startsWith('mill_')||a.startsWith('grind_'))return actExtra(a);
-  if(a!=='restart')activeSt=0;
+  if(a!=='restart'&&a!=='glasses'&&!a.startsWith('tz_')&&a!=='blueprint'&&a!=='insp_ok')activeSt=0;
   if(a==='restart'){if(step===12)reset();return}
   if(alarm){alarm=false;return show()}
   beep(320,.05);
@@ -643,15 +675,16 @@ function act(a){
     jobIdx=Number(a.slice(-1));applyJob();beep(540,.08);return say(`Выбран наряд ${curJob().num} для станка: ${curJob().stName} (${curJob().title}).`);
   }
   if(a==='blueprint'){drawTZ();tzCard.visible=true;blueprint.visible=false;beep(520,.1);return say('Выберите станок (вкладки 1–4 сверху бланка) и нажмите «ПРИНЯТЬ НАРЯД В РАБОТУ».');}
-  if(a==='tz_ok'){const j=curJob();tzCard.visible=false;blueprint.visible=true;beep(680,.14);if(step===0)step=1;if(j.st>0){goStation(j.st);return say(`Наряд ${j.num} принят! Сначала наденьте очки на верстаке, затем работайте на ${j.stName}.`);}return say(`Наряд ${j.num} принят! Наденьте защитные очки на верстаке справа.`);}
-  if(a==='insp_ok'){inspectOpen=false;inspectGroup.visible=false;attachToHand(doneShaft,[0,-.03,-.09],[PI/2,0,0]);beep(680,.12);return say('Деталь в руке! Положите её в синий ящик ОТК.');}
+  if(a==='tz_ok'){
+    (stState.auxTz=stState.auxTz||[0,0,0,0])[activeSt]=1;const j=curJob();tzCard.visible=false;blueprint.visible=true;beep(680,.14);if(step===0)step=1;if(j.st>0){goStation(j.st);return say(`Наряд ${j.num} принят! Сначала наденьте очки на верстаке, затем работайте на ${j.stName}.`);}return say(`Наряд ${j.num} принят! Наденьте защитные очки на верстаке справа.`);}
+  if(a==='insp_ok'){inspectOpen=false;inspectGroup.visible=false;const item=[doneShaft,inspM1,inspM2,inspM3][activeSt];attachToHand(item,[0,-.03,-.09],[PI/2,0,0]);beep(680,.12);return say('Деталь в руке! Положите её в синий ящик ОТК.');}
   if(a==='glasses'&&!glasses){
     busy=true;const targetPos=V();camera.getWorldPosition(targetPos);
     move(goggles,targetPos,.45,()=>{busy=false;glasses=true;goggles.visible=false;auxGoggles.forEach(g=>g.visible=false);if(step===1)step=2;rim.visible=true;rim.position.set(0,.12,-.16);
       tween(.35,k=>rim.position.y=.12*(1-k));document.getElementById('goggles-hud').classList.add('on');
-      document.getElementById('fx').style.boxShadow='inset 0 0 90px 20px rgba(8,24,36,.55)';say('Защитные очки надеты.');},.12);return;
+      document.getElementById('fx').style.boxShadow='inset 0 0 90px 20px rgba(8,24,36,.55)';say('Защитные очки надеты! Можно приступать к работе.');},.12);return;
   }
-  if(!glasses&&a!=='blueprint')return violation();
+  if(!glasses&&a!=='blueprint'&&a!=='insp_ok')return violation();
   if(a==='caliper'){
     if((step===2||(step===11&&!on&&subStage===1))&&!hasCaliper){hasCaliper=true;attachToHand(caliperTool,[0,-.02,-.06],[0,PI/2,0]);beep(520,.1);return say('Штангенциркуль в руке! Нажмите на заготовку для замера.');}
     return say('Штангенциркуль в руке — нажмите на вал в патроне.');
@@ -692,7 +725,7 @@ function act(a){
       calTarget=step===2?curJob().d0:curJob().d1;calVal=Math.max(44,calTarget+4);calOpen=true;calCard.visible=true;drawCal();beep(540,.1);
       return say(`Сведите губки штангенциркуля до Ø${calTarget.toFixed(1)} мм и нажмите «ЗАМЕР».`);
     }
-    if(step===11&&!on&&subStage===4){partRemoved=true;raw.visible=false;done.visible=false;subStage=5;inspectOpen=true;inspectGroup.visible=true;inspPart.scale.set(curJob().d1/36,1,curJob().d1/36);beep(650,.14);return say('Осмотрите готовую деталь (покрутите её пальцем), затем нажмите «ВЗЯТЬ И СДАТЬ В ОТК».');}
+    if(step===11&&!on&&subStage===4){partRemoved=true;raw.visible=false;done.visible=false;subStage=5;setInspKind(0);inspectOpen=true;inspectGroup.visible=true;inspPart.scale.set(curJob().d1/36,1,curJob().d1/36);beep(650,.14);return say('Осмотрите готовую деталь (покрутите её пальцем), затем нажмите «ВЗЯТЬ И СДАТЬ В ОТК».');}
   }
   if(a==='otk'&&step===11&&subStage===5&&partRemoved){scene.add(doneShaft);doneShaft.position.set(2.15,1.073,-1.65);doneShaft.rotation.set(PI/2,0,0);doneShaft.visible=true;heldItem=null;step=12;beep(880,.25);return say('Деталь принята ОТК!');}
   say('Сейчас требуется другое действие по техпроцессу.');
@@ -703,8 +736,8 @@ function reset(){tzCard.visible=false;blueprint.visible=true;calOpen=false;calCa
   brushTool.position.set(1.62,.994,-.42);brushTool.rotation.z=0;doneShaft.position.set(2.15,1.073,-1.65);
   tweens=[];step=errors=cut=w=subStage=0;
   glasses=down=lamp=on=cutting=busy=alarm=spindleGear=tailLocked=coolantOn=preMeasured=hasBrush=chipsSwept=partRemoved=false;keyIn=true;
-  Object.keys(stState).forEach(k=>stState[k]=0);millTable.position.set(0,.96,.26);grindRest.position.z=.245;drillGuard.rotation.z=.65;grindShield.rotation.x=-.95;
-  goggles.visible=true;auxGoggles.forEach(g=>g.visible=true);rim.visible=false;document.getElementById('goggles-hud').classList.remove('on');document.getElementById('fx').style.boxShadow='';
+  Object.assign(stState,{dStep:0,drillOn:0,mStep:0,millOn:0,gStep:0,grindOn:0});stState.auxTz=stState.auxTz||[0,0,0,0];millTable.position.set(0,.96,.26);grindRest.position.z=.245;drillGuard.rotation.z=.65;grindShield.rotation.x=-.95;
+  goggles.visible=true;auxGoggles.forEach(g=>g.visible=true);auxLights.forEach(L=>{L.pt.intensity=0;L.blb.material.emissiveIntensity=0;L.bm.visible=false});dSwarf.visible=mSwarf.visible=gSwarf.visible=true;dViseJaw.position.z=.17;mViseJaw1.position.z=-.09;mViseJaw2.position.z=.09;gBtnStart.position.z=.17;gBtnStop.position.z=.17;[bDrill,bMill,bGrind].forEach(b=>b.br.visible=true);rim.visible=false;document.getElementById('goggles-hud').classList.remove('on');document.getElementById('fx').style.boxShadow='';
   key.position.copy(keyHome);key.rotation.set(0,0,0);shield.rotation.x=-1.7;lever.rotation.x=.5;
   speedLever.rotation.z=0;tailQuill.position.x=.62;coolantValve.rotation.z=0;coolantJet.visible=false;
   brushTool.visible=true;chips.visible=true;raw.visible=true;doneShaft.visible=false;
@@ -755,25 +788,37 @@ hit('workpiece',raw,raw,0,0,0,.34,.12,.12);
 hit('otk',otkBox,otkBox,0,.08,0,.48,.28,.38);
 hit('restart',board,board,0,-.18,.01,.45,.11,.03);
 
-hit('drill_lamp',drillG,drillG,-.28,1.48,.2,.22,.22,.22);
-hit('drill_vise',drillG,drillG,0,.88,.14,.36,.22,.34);
-hit('drill_gear',drillG,drillG,0,1.83,.34,.36,.20,.18);
-hit('drill_guard',drillGuard,drillGuard,0,0,0,.24,.24,.24);
+hit('drill_lamp',drillG,drillG,-.26,1.48,.18,.34,.34,.34);
+hit('drill_vise',drillG,drillG,0,.88,.14,.46,.30,.44);
+hit('drill_gear',drillG,drillG,0,1.83,.32,.46,.30,.32);
+hit('drill_guard',drillGuard,drillGuard,0,0,0,.36,.34,.36);
 hit('drill_head',drillHead,drillHead,0,0,0,.52,.44,.66);
-hit('drill_wheel',drillWheel,drillWheel,0,0,0,.28,.28,.20);
-hit('mill_lamp',millG,millG,-.38,1.42,.1,.22,.22,.22);
-hit('mill_vise',millTable,millTable,0,.15,0,.32,.20,.28);
-hit('mill_gear',millG,millG,-.36,1.25,-.21,.22,.22,.32);
-hit('mill_knee',millG,millG,0,.72,.43,.26,.26,.22);
+hit('drill_wheel',drillWheel,drillWheel,0,0,0,.40,.40,.32);
+hit('mill_lamp',millG,millG,-.36,1.42,.1,.34,.34,.34);
+hit('mill_vise',millTable,millTable,0,.15,0,.44,.30,.40);
+hit('mill_gear',millG,millG,-.36,1.25,-.21,.34,.34,.44);
+hit('mill_knee',millG,millG,0,.72,.43,.40,.38,.36);
 hit('mill_head',millG,millG,0,1.68,.12,.58,.32,.86);
-hit('mill_wheel',millWheel,millWheel,0,0,0,.28,.28,.20);
-hit('grind_lamp',grindG,grindG,0,1.35,0,.22,.22,.24);
-hit('grind_gap',grindRest,grindRest,0,0,0,.24,.16,.20);
-hit('grind_shield',grindShield,grindShield,0,0,0,.26,.26,.20);
-hit('grind_start',grindG,grindG,-.07,1,.18,.14,.16,.14);
+hit('mill_wheel',millWheel,millWheel,0,0,0,.40,.40,.32);
+hit('grind_lamp',grindG,grindG,0,1.35,0,.36,.34,.36);
+hit('grind_gap',grindRest,grindRest,0,.02,0,.38,.28,.34);
+hit('grind_shield',grindShield,grindShield,0,0,0,.38,.38,.32);
+hit('grind_start',grindG,grindG,-.09,1,.18,.22,.26,.24);
 hit('grind_rest',grindRest,grindRest,0,0,0,.22,.16,.22);
-hit('grind_cool',grindG,grindG,0,.66,.25,.38,.16,.28);
-hit('grind_stop',grindG,grindG,.07,1,.18,.14,.16,.14);
+hit('grind_cool',grindG,grindG,0,.68,.25,.50,.28,.40);
+hit('grind_stop',grindG,grindG,.09,1,.18,.22,.26,.24);
+hit('drill_brush',bDrill.br,bDrill.br,0,0,0,.30,.24,.24);
+hit('drill_chips',drillG,drillG,0,.82,.10,.64,.24,.56);
+hit('drill_part',drillG,drillG,0,.92,.12,.36,.26,.34);
+hit('drill_otk',bDrill.otk,bDrill.otk,0,.04,0,.36,.28,.32);
+hit('mill_brush',bMill.br,bMill.br,0,0,0,.30,.24,.24);
+hit('mill_chips',millTable,millTable,.22,.08,0,.68,.24,.44);
+hit('mill_part',millTable,millTable,0,.16,0,.38,.28,.34);
+hit('mill_otk',bMill.otk,bMill.otk,0,.04,0,.36,.28,.32);
+hit('grind_brush',bGrind.br,bGrind.br,0,0,0,.30,.24,.24);
+hit('grind_chips',grindG,grindG,0,.66,.22,.56,.24,.44);
+hit('grind_part',grindRest,grindRest,0,.04,0,.22,.16,.20);
+hit('grind_otk',bGrind.otk,bGrind.otk,0,.04,0,.36,.28,.32);
 
 const active=h=>{
   if(!h.userData.target.visible||(h.userData.a==='restart'&&step!==12))return false;
@@ -789,7 +834,9 @@ const cast=()=>{
   if(tzCard.visible)return ray.intersectObjects(hits.filter(h=>h.userData.a.startsWith('tz_')),false)[0]?.object;
   if(calOpen)return ray.intersectObjects(hits.filter(h=>h.userData.a.startsWith('cal_')),false)[0]?.object;
   if(inspectOpen)return ray.intersectObjects(hits.filter(h=>h.userData.a==='insp_ok'),false)[0]?.object;
-  return ray.intersectObjects(hits.filter(active),false)[0]?.object;
+  const list=ray.intersectObjects(hits.filter(active),false).map(x=>x.object);
+  const curA=activeSt>0&&stState.auxTz?.[activeSt]&&glasses?AUX_CFG[activeSt].acts[stState[AUX_CFG[activeSt].key]||0]:null;
+  return (curA&&list.find(o=>o.userData.a===curA))||list[0];
 };
 let hover=null,down2=null;const mouse=new THREE.Vector2(9,9);
 function fromScreen(e){
@@ -933,7 +980,12 @@ function applyJob(){
 // 3D-осмотр готовой детали в руках с вращением пальцем/мышкой
 let inspectOpen=false,inspDrag=null;
 const inspectGroup=group(0,-.02,-.42,camera);inspectGroup.visible=false;
-const inspPart=mesh(new THREE.CylinderGeometry(.042,.042,.26,32),doneMat,0,.02,0,inspectGroup);
+const inspPart=group(0,.02,0,inspectGroup);
+const inspM0=mesh(new THREE.CylinderGeometry(.042,.042,.26,32),doneMat,0,0,0,inspPart);
+const inspM1=group(0,0,0,inspPart);box(.16,.03,.11,steel,0,0,0,inspM1);cyl(.022,.034,dark,0,0,0,inspM1);
+const inspM2=group(0,0,0,inspPart);cyl(.038,.24,steel,0,0,0,inspM2);box(.012,.14,.014,dark,.034,0,0,inspM2);
+const inspM3=group(0,0,0,inspPart);box(.035,.22,.035,dark,0,-.02,0,inspM3);box(.032,.045,.032,mat({color:0xfff0c8,metalness:.9,roughness:.15}),0,.11,0,inspM3);
+function setInspKind(k){[inspM0,inspM1,inspM2,inspM3].forEach((m,i)=>m.visible=i===k);}
 inspPart.rotation.set(.35,0,PI/2-.25);inspPart.renderOrder=960;
 const inspBtn=mesh(new THREE.PlaneGeometry(.28,.065),new THREE.MeshBasicMaterial({map:canvasTex(360,84,(g,W,H)=>{
   g.fillStyle='#16a34a';g.fillRect(0,0,W,H);g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(4,4,W-8,H-8);
@@ -965,7 +1017,11 @@ function updateGuide(t){
   if(examMode||(activeSt===0&&step>=12)){guideBox.visible=false;return;}
   let targetAct=tzCard.visible?'tz_ok':inspectOpen?'insp_ok':calOpen?(Math.abs(calVal-calTarget)<=.1?'cal_ok':'cal_m1'):STEP_ACTS[step];
   if(hasCaliper&&(step===2||(step===11&&subStage===1)))targetAct='workpiece';else if(step===11)targetAct=['stop','caliper','brush','chips','workpiece','otk'][subStage];
-  if(activeSt>0){const cfg=AUX_CFG[activeSt],cur=stState[cfg.key]||0;targetAct=cur<cfg.acts.length?cfg.acts[cur]:null;}
+  if(activeSt>0&&!tzCard.visible&&!inspectOpen){
+    const obj=!(stState.auxTz=stState.auxTz||[0,0,0,0])[activeSt]?[blueprint,bDrill.bp,bMill.bp,bGrind.bp][activeSt]:!glasses?[goggles,bDrill.gg,bMill.gg,bGrind.gg][activeSt]:null;
+    if(obj){const oh=hits.find(x=>x.userData.target===obj);if(oh){oh.updateWorldMatrix(true,false);const b3=new THREE.Box3().setFromObject(oh),sz=b3.getSize(V()),ct=b3.getCenter(V()),pulse=1+Math.sin(t*5)*.08;guideBox.position.copy(ct);guideBox.scale.set(sz.x*pulse+.03,sz.y*pulse+.03,sz.z*pulse+.03);guideBox.visible=true;}return;}
+    const cfg=AUX_CFG[activeSt],cur=stState[cfg.key]||0;targetAct=cur<cfg.acts.length?cfg.acts[cur]:null;
+  }
   const h=hits.find(x=>x.userData.a===targetAct);
   if(!h||tzCard.visible||calOpen||inspectOpen){guideBox.visible=false;return;}
   if(h&&h.updateWorldMatrix)h.updateWorldMatrix(true,false);
